@@ -1,0 +1,5 @@
+# Local-only bug / todo log — intentionally not committed
+BUGS.md
+
+# Cargo build output
+target/
