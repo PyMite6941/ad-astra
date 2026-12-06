@@ -1,6 +1,13 @@
 # Local-only bug / todo log — intentionally not committed
 BUGS.md
 help.md
+plan.md
 
 # Cargo build output
 target/
+
+# personal key bindings / camera settings (written by the app)
+settings.json
+
+# bundles written by Export / import (move them between devices yourself)
+exports/

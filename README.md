@@ -1,58 +1,57 @@
-# ad-astra — AstraSim Multi-Method Workbench
+# ad-astra
 
-A Bevy 3D rocket trajectory workbench. Launch a craft from Earth or the Moon and watch two numerical integrators — semi-implicit Euler and RK4 — run side-by-side on parallel tracks, while a ghost craft renders the live position drift between them. Force models (inverse-square gravity, atmospheric drag, engine thrust, Earth J2 oblateness) are togglable from an egui panel, throttle/pitch/time-warp are slider-controlled, and a `.glb` mesh importer feeds triangle count and frontal area into the drag model.
+Ad Astra is a solar-system simulation workbench written in Rust. You can:
+- design spaceships, satellites and surface bases from parts, choosing the material of each part
+- deploy them anywhere in a moving solar system
+- watch their physics and life-support simulations run
 
-## Current state
+The look is low-poly and flat-shaded, like the N64 era. The builder works like Roblox Studio.
 
-**This checkout does not build.** `Cargo.toml` declares no dependencies even though the code imports Bevy, egui, glam, Rapier, panorbit camera and gltf, and `main.rs` references a module `physics_pipeline` that doesn't exist (the code is in `src/physics-stuff.rs`). See `BUGS.md` (gitignored, local only) for the full list. Fixing the build is expected to be three small steps; see "Suggested fix order" there.
+## Sections
 
-## Quick start
-
-```
-cd portfolio/ad-astra   # (or wherever this folder was cloned)
-cargo build      # fails today — see BUGS.md
-cargo run        # opens the AstraSim workbench window
-cargo test       # environment.rs tests only (moon has no atmosphere; Earth surface gravity ≈ 9.81)
-```
-
-## What's where
-
-| File | Purpose |
+| Section | What it computes |
 |---|---|
-| `src/main.rs` | Bevy app: egui UI panel, Rapier3D scene, launchpad plane, primary craft + ghost craft visuals, fixed-step simulation loop, time warp |
-| `src/environment.rs` | `CelestialBody` (Earth / Moon): gravity, exponential air density, rotation; unit tests |
-| `src/mesh_loader.rs` | `AeroMesh` from `.glb` via the `gltf` crate: triangle count, frontal area, drag coefficient, Rapier collider vertices; `compute_drag(velocity, density)` |
-| `src/physics-stuff.rs` | `VehicleSpecs`, `CraftState`, `ForceModel` + `IntegratorMethod` traits, four force models, Euler and RK4 integrators, fuel burn, `SimulationRunner` (parallel solver tracks), `optimal_lunar_phase_angle_deg` |
+| **Spaceships** | thrust (pressure-dependent Isp), tank storage (min/max), gravity + third-body pulls, drag, aerodynamic normal force, ground normal force, staging, autopilots |
+| **Satellites** | same flight model: station-keeping thrust, gravity, UV dose and degradation, solar power and shadow |
+| **Bases** | local gravity, ground normal force and load paths, pressure-vessel tension, buckling, material temperature/UV integrity, electricity (real Sun position), oxygen cycle (processes + optimiser + live sim), farms (yield, water, light, time, space, O₂) |
 
-## UI
+## Run
 
-- **Planet:** Earth / Moon buttons — resets the simulation to a new launchpad state.
-- **Mesh (.glb) aero analyzer:** path text field + "Reload Mesh". Falls back to a default 3.7 m cylinder when the file is missing or unreadable; status line shows tris / frontal area / drag coefficient.
-- **Active force models:** per-model checkboxes (gravity, thrust, drag, J2).
-- **Readouts:** planet and sim time, RK4 altitude and speed, RK4-vs-Euler solver drift in metres, minimum liftoff thrust at TWR 1.2, Earth→Moon optimal phase angle.
-- **Flight controls:** Throttle (0–1), Pitch (0–90°), Time Warp (1–50×), Launch / Pause, Reset.
+```
+cargo run --release
+cargo test
+cargo run --release -- --screenshot shot.png --view earth   # headless-ish visual check
+```
 
-## Physics
+- The build output goes to `C:/cargo-target/ad-astra` (see `.cargo/config.toml`).
+- Builds use `jobs = 4` so that a 16 GB machine doesn't run out of memory.
+- The app finds `assets/`, `designs/`, `materials.json` and `settings.json` in the project folder even when the `.exe` is started from somewhere else.
 
-- Total mass = dry mass + fuel mass; fuel burns at `max_thrust / (isp × g0)` per second at throttle and clamps at zero.
-- Thrust points along radial-up pitched east by `pitch_deg`.
-- Ground collision clamps position to body radius and zeroes velocity.
-- Ghost craft = `(euler_pos − rk4_pos)` drawn each frame; drift grows with time warp.
-- J2 oblateness only applies when `body.name == "Earth"`.
-- Lunar phase angle assumes a circular Earth parking orbit and lunar distance 384_400 km.
+## Two devices
 
-## Known issues & TODOs
+Press **F6** (or click **Export / import** in Navigate) to write `exports/<name>.astra.json`. It can hold:
+- your materials, plus every built-in one your designs use
+- designs
+- the running simulation: the clock and every craft and base with its fuel, battery, cabin gases and orbit
+- your settings
 
-Kept in `BUGS.md` (gitignored, not committed). Highlights: empty `Cargo.toml` dependencies, `mod physics_pipeline` file mismatch, fallback `AeroMesh` missing `collider_vertices`, no `assets/rocket.glb`, `mars()` and `SolarRadiationPressure` TODOs in source comments, no physics tests.
+Copy the file to the other device (USB stick, e-mail, or let OneDrive sync `exports/`). Then open it in the same window there, or drag it onto the window. Nothing on the receiving device is overwritten silently. If a material has the same id but different numbers, it is imported under a new id. Press **M** to create and edit your own materials.
 
-## GitHub Pages
+## Layout
 
-A static project site is at `docs/index.html` and is published by `.github/workflows/gh-pages.yml` (lives at the git repo root, one level above this folder). Setup:
+```
+src/sim/   simulation library: every formula, table and test (no graphics)
+src/app/   Bevy + egui viewer and builder: draws sim results, edits designs
+assets/    planet textures (Solar System Scope, CC BY 4.0)
+designs/   saved designs (JSON), created on first save
+exports/   export bundles (*.astra.json), created on first export
+materials.json  your own materials, created when you save one
+docs/HOW-IT-WORKS.md   a guided tour of every formula, data source and trust level
+```
 
-1. Create the GitHub repo (e.g. `PyMite6941/ad-astra`) — this folder has no remote yet.
-2. `git remote add origin git@github.com:PyMite6941/ad-astra.git` (HTTPS with a PAT works too).
-3. Push from a machine with GitHub auth — SSH/HTTPS push is blocked on this machine.
-4. In the repo: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
-5. Pushes to `main` (changes under `portfolio/ad-astra/**`) publish `portfolio/ad-astra/docs` to `gh-pages`; the site serves at `https://PyMite6941.github.io/<repo-name>/`.
+## Credits
 
-Once `Cargo.toml` is fixed, the workflow can be extended to run `cargo doc` and publish `target/doc` as well.
+- **Textures:** Solar System Scope, CC BY 4.0.
+- **Orbits:** JPL SSD (Standish).
+- **Physical data:** NASA NSSDC.
+- **Rotation:** IAU WGCCRE.
