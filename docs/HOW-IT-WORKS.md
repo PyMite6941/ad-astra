@@ -414,6 +414,13 @@ The structural report, charts and drawn trails are recomputed rather than stored
 
 ## 6. Running and checking
 
+`install.sh`, `run.sh` and `update.sh` wrap the commands below. Their shared logic is in `scripts/common.sh`, which:
+- detects the OS;
+- picks the build folder (`.cargo/config.toml`'s `C:/cargo-target` path only makes sense on Windows);
+- checks that Rust is at least 1.85, which edition 2024 needs.
+
+`update.sh` only fast-forwards. It stops rather than merge over local changes, and it never touches `designs/`, `exports/`, `materials.json` or `settings.json`. `.gitattributes` keeps the scripts' line endings LF so they run on Linux and macOS.
+
 ```
 cargo run --release                      # the app
 cargo test                               # every formula test (sim) + picking/handle tests (app)

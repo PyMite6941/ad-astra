@@ -17,13 +17,31 @@ The look is low-poly and flat-shaded, like the N64 era. The builder works like R
 
 ## Run
 
+On Windows, use Git Bash. On Linux and macOS, use any terminal.
+
+```
+./install.sh          # first time: checks Rust (offers to install it on Linux/macOS),
+                      #   checks Linux system libraries, builds the release binary
+./run.sh              # start the app (rebuilds only what changed)
+./update.sh           # git pull (fast-forward only) + rebuild; refuses if you have uncommitted changes
+```
+
+| Script | Options |
+|---|---|
+| `install.sh` | `--test` also runs the tests · `--yes` installs Rust without asking |
+| `run.sh` | `--dev` uses a debug build · anything else, or after `--`, goes to the app, e.g. `./run.sh --screenshot shot.png --view earth` |
+| `update.sh` | `--rust` also runs `rustup update` · `--test` also runs the tests |
+
+Without the scripts:
+
 ```
 cargo run --release
 cargo test
 cargo run --release -- --screenshot shot.png --view earth   # headless-ish visual check
 ```
 
-- The build output goes to `C:/cargo-target/ad-astra` (see `.cargo/config.toml`).
+- On Windows, the build output goes to `C:/cargo-target/ad-astra` (see `.cargo/config.toml`). This keeps it out of OneDrive.
+- On Linux and macOS, the scripts use `~/.cache/cargo-target/ad-astra` instead. If `CARGO_TARGET_DIR` is set, it overrides both.
 - Builds use `jobs = 4` so that a 16 GB machine doesn't run out of memory.
 - The app finds `assets/`, `designs/`, `materials.json` and `settings.json` in the project folder even when the `.exe` is started from somewhere else.
 
@@ -46,6 +64,7 @@ assets/    planet textures (Solar System Scope, CC BY 4.0)
 designs/   saved designs (JSON), created on first save
 exports/   export bundles (*.astra.json), created on first export
 materials.json  your own materials, created when you save one
+install.sh, update.sh, run.sh   setup / update / start (shared bits in scripts/common.sh)
 docs/HOW-IT-WORKS.md   a guided tour of every formula, data source and trust level
 ```
 
