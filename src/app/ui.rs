@@ -1,10 +1,11 @@
 //! All egui windows. UI code only READS simulation results or EDITS inputs
 //! (designs, autopilot programs, view settings) — it never computes physics.
 
-use super::parts::{duplicate, rotate_part};
+use super::parts::{duplicate, mirror_part, rest_part, rotate_part};
 use super::{Editor, SimWorld, SolarScale, Tool, View, ViewState};
 use ad_astra::sim::base::{BaseReport, BaseSim, PPCO2_WARN_PA, PPO2_MIN_PA};
 use ad_astra::sim::bodies::{BodyId, body};
+use ad_astra::sim::catalog::{Attach, CATEGORIES, catalog, place};
 use ad_astra::sim::craft::{AscentPhase, BurnDir, CraftSim, FlightStatus, Placement, Program};
 use ad_astra::sim::design::{Design, DesignKind, list_designs};
 use ad_astra::sim::farm::{self, CROPS};
@@ -54,6 +55,8 @@ pub struct UiMemory {
     apo_km: f64,
     inc_deg: f64,
     load_msg: String,
+    attach: Attach,
+    add_category: usize,
 }
 
 impl Default for UiMemory {
@@ -75,6 +78,8 @@ impl Default for UiMemory {
             apo_km: 400.0,
             inc_deg: 51.6,
             load_msg: String::new(),
+            attach: Attach::Top,
+            add_category: 1,
         }
     }
 }
@@ -790,55 +795,73 @@ fn builder_windows(ctx: &egui::Context, world: &mut SimWorld, vs: &mut ViewState
             ui.add(egui::DragValue::new(&mut editor.snap_deg).range(0.0..=90.0).speed(1.0).suffix("°"));
         });
         ui.separator();
-        ui.label("Insert part");
+        ui.label(egui::RichText::new("Add part").strong());
         ui.horizontal_wrapped(|ui| {
-            for s in Shape::ALL {
-                if ui.button(s.name()).clicked() {
+            ui.label("Place").on_hover_text("Where a new part goes, relative to the selected part (nothing selected: on the ground beside the design)");
+            for a in Attach::ALL {
+                ui.selectable_value(&mut mem.attach, a, a.name());
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (i, c) in CATEGORIES.iter().enumerate() {
+                ui.selectable_value(&mut mem.add_category, i, *c);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for item in catalog().iter().filter(|it| it.category == CATEGORIES[mem.add_category]) {
+                if ui.button(item.name).on_hover_text(item.hint).clicked() {
                     let id = editor.design.next_part_id();
-                    let mut p = Part::new(id, s);
-                    if let Some(sel) = editor.selected.and_then(|i| editor.design.part(i)) {
-                        let bb = sel.aabb();
-                        p.position = [sel.position[0], bb.max.y + 1.0, sel.position[2]];
+                    let mut p = item.build(id);
+                    let n = editor.design.parts.iter().filter(|q| q.name.starts_with(item.name)).count();
+                    if n > 0 {
+                        p.name = format!("{} {}", item.name, n + 1);
                     }
+                    place(&editor.design, &mut p, editor.selected, mem.attach);
                     editor.design.parts.push(p);
                     editor.selected = Some(id);
+                    editor.status = format!("Added {} ({})", item.name, mem.attach.name().to_lowercase());
                 }
             }
         });
+        ui.separator();
         ui.horizontal(|ui| {
-            if ui.add_enabled(!editor.undo.is_empty(), egui::Button::new("↶ Undo")).clicked() {
+            if ui.add_enabled(!editor.undo.is_empty(), egui::Button::new("↶ Undo")).on_hover_text(settings.key_label(Action::Undo)).clicked() {
                 editor.undo();
             }
-            if ui.add_enabled(!editor.redo.is_empty(), egui::Button::new("↷ Redo")).clicked() {
+            if ui.add_enabled(!editor.redo.is_empty(), egui::Button::new("↷ Redo")).on_hover_text(settings.key_label(Action::Redo)).clicked() {
                 editor.redo();
             }
-            if let Some(sel) = editor.selected {
-                if ui.button("Duplicate").clicked() {
+        });
+        if let Some(sel) = editor.selected {
+            ui.horizontal_wrapped(|ui| {
+                let k = |a| settings.key_label(a);
+                if ui.button("Duplicate").on_hover_text(k(Action::Duplicate)).clicked() {
                     duplicate(editor, sel);
                 }
-                if ui.button("Rotate 90°").clicked() {
+                if ui.button("Mirror").on_hover_text(format!("copy on the other side of the centre line ({})", k(Action::Mirror))).clicked() {
+                    mirror_part(editor, sel);
+                }
+                if ui.button("Drop down").on_hover_text(format!("rest on the part below, or the ground ({})", k(Action::RestOnSupport))).clicked() {
+                    rest_part(editor, sel);
+                }
+                if ui.button("Turn 90°").on_hover_text(k(Action::Rotate90Y)).clicked() {
                     rotate_part(editor, sel, bevy::math::DVec3::Y, 90.0);
                 }
-                if ui.button("Delete").clicked() {
+                if ui.button("Tip 90°").on_hover_text(k(Action::Rotate90X)).clicked() {
+                    rotate_part(editor, sel, bevy::math::DVec3::X, 90.0);
+                }
+                if ui.button("🗑 Delete").on_hover_text(k(Action::DeletePart)).clicked() {
                     editor.design.parts.retain(|p| p.id != sel);
                     editor.selected = None;
                 }
-            }
-        });
-        ui.label(
-            egui::RichText::new(format!(
-                "Click a part to select · drag handles · undo {} · redo {} · duplicate {} · delete {} · rotate 90° {}/{} · diagram {}",
-                settings.key_label(Action::Undo),
-                settings.key_label(Action::Redo),
-                settings.key_label(Action::Duplicate),
-                settings.key_label(Action::DeletePart),
-                settings.key_label(Action::Rotate90Y),
-                settings.key_label(Action::Rotate90X),
-                settings.key_label(Action::StructureDiagram),
-            ))
-            .small()
-            .weak(),
-        );
+            });
+        }
+        // What to do next, in plain words.
+        let tip = builder_tip(editor);
+        ui.label(egui::RichText::new(format!("💡 {tip}")).small().color(egui::Color32::from_rgb(200, 200, 150)));
+        if !editor.status.is_empty() {
+            ui.label(egui::RichText::new(&editor.status).small().weak());
+        }
         ui.separator();
         ui.label("Design");
         ui.horizontal(|ui| {
@@ -868,15 +891,15 @@ fn builder_windows(ctx: &egui::Context, world: &mut SimWorld, vs: &mut ViewState
         });
         ui.horizontal(|ui| {
             if ui.button("💾 Save").clicked() {
-                mem.load_msg = match editor.design.save(&super::project_dir().join(DESIGN_DIR)) {
+                mem.load_msg = match editor.design.save(&super::data_dir().join(DESIGN_DIR)) {
                     Ok(p) => format!("Saved {}", p.display()),
                     Err(e) => format!("Save failed: {e}"),
                 };
             }
             ui.menu_button("📂 Load", |ui| {
-                let files = list_designs(&super::project_dir().join(DESIGN_DIR));
+                let files = list_designs(&super::data_dir().join(DESIGN_DIR));
                 if files.is_empty() {
-                    ui.label("No saved designs in ./designs yet.");
+                    ui.label("No saved designs yet.");
                 }
                 for f in files {
                     if ui.button(f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).clicked() {
@@ -898,7 +921,7 @@ fn builder_windows(ctx: &egui::Context, world: &mut SimWorld, vs: &mut ViewState
         }
     });
 
-    egui::Window::new("Explorer").default_pos([8.0, 470.0]).default_width(270.0).default_height(190.0).vscroll(true).show(ctx, |ui| {
+    egui::Window::new("Explorer").default_pos([8.0, 660.0]).default_width(270.0).default_height(150.0).vscroll(true).show(ctx, |ui| {
         let mut groups: Vec<String> = editor.design.parts.iter().map(|p| p.group.clone()).collect();
         groups.sort();
         groups.dedup();
@@ -929,6 +952,26 @@ fn builder_windows(ctx: &egui::Context, world: &mut SimWorld, vs: &mut ViewState
         ui.separator();
         deploy_panel(ui, world, vs, editor, mem);
     });
+}
+
+/// One context-sensitive hint for the builder.
+fn builder_tip(editor: &Editor) -> String {
+    if editor.design.parts.is_empty() {
+        return "Pick a category above and click a part to add it.".into();
+    }
+    let Some(sel) = editor.selected.and_then(|id| editor.design.part(id)) else {
+        return "Click a part (in 3D or the Explorer) to select it. New parts go next to the selected one.".into();
+    };
+    let floating = ad_astra::sim::catalog::rest_y(&editor.design, sel.id).is_some_and(|y| (y - sel.position[1]).abs() > 0.01);
+    if floating {
+        return format!("'{}' is floating; press Drop down to rest it on what's below.", sel.name);
+    }
+    match editor.tool {
+        Tool::Select => "Switch to Move, Scale or Rotate to get handles on the selected part.".into(),
+        Tool::Move => "Drag an arrow to move along that axis; it snaps to the grid (Snap).".into(),
+        Tool::Scale => "Drag a stub to resize; the opposite face stays put.".into(),
+        Tool::Rotate => "Drag a ring to rotate; it snaps to the angle step.".into(),
+    }
 }
 
 fn vec3_edit(ui: &mut egui::Ui, label: &str, v: &mut [f64; 3], speed: f64, suffix: &str, min: f64) {
@@ -1011,6 +1054,21 @@ fn part_properties(ui: &mut egui::Ui, p: &mut Part) {
             }
         }
     });
+    // A tank's capacity must fit inside it: offer to size it from the part.
+    let fits = p.interior_volume();
+    if let PartFunction::Tank { resource, capacity_kg, min_kg, initial_kg } = &mut p.function {
+        let max = (fits * resource.storage_density()).floor();
+        ui.horizontal(|ui| {
+            if ui.button("Fill to size").on_hover_text(format!("capacity = what this part holds: {max:.0} kg, start full")).clicked() {
+                *capacity_kg = max;
+                *min_kg = (max * 0.01).floor();
+                *initial_kg = max;
+            }
+            if *capacity_kg > max * 1.001 {
+                ui.colored_label(egui::Color32::from_rgb(240, 120, 90), format!("only {max:.0} kg fits"));
+            }
+        });
+    }
     function_fields(ui, &mut p.function);
     ui.separator();
     egui::Grid::new("derived").num_columns(2).striped(true).show(ui, |ui| {
@@ -1160,7 +1218,16 @@ fn design_summary(ui: &mut egui::Ui, editor: &mut Editor) {
         ui.label(egui::RichText::new("✔ Design is valid").color(egui::Color32::from_rgb(140, 220, 140)));
     } else {
         for e in &errs {
-            warn(ui, e);
+            // Messages about one part say "(#id)": offer to jump to it.
+            let id = e.split("(#").nth(1).and_then(|r| r.split(')').next()).and_then(|n| n.parse::<u32>().ok());
+            ui.horizontal_wrapped(|ui| {
+                if let Some(id) = id
+                    && ui.small_button("select").clicked()
+                {
+                    editor.selected = Some(id);
+                }
+                warn(ui, e);
+            });
         }
     }
 }
@@ -1250,9 +1317,15 @@ fn help_window(ctx: &egui::Context, vs: &mut ViewState, settings: &Settings) {
                   Near a body: true scale, 1 unit = 1 km; craft trails (coloured) and predicted orbits (white). \
                   Base view: the base at true size in metres, lit by the real Sun position for that place and time.");
         ui.label(egui::RichText::new("Builder (Roblox-style)").strong());
-        ui.label("Insert parts, click to select, drag the coloured handles: arrows move, stubs scale (opposite face stays), rings rotate. \
-                  Everything snaps to the grid. Each part has a material (sets mass & strength) and a function (tank, engine, habitat…). \
-                  Save writes ./designs/<name>.json.");
+        ui.label(
+            "1. Add parts from the Toolbox: pick a category (Structure, Propulsion, Power…) and click a ready-made part. \
+             'Place' decides where it goes: on top of, below or beside the selected part, or on the ground.\n\
+             2. Click a part to select it, then drag the coloured handles: arrows move, stubs scale (opposite face stays), rings rotate. \
+             Everything snaps to the grid.\n\
+             3. Drop down rests a floating part on what's below; Mirror makes the matching part on the other side.\n\
+             4. Properties edits the material (mass, strength) and function (tank, engine, habitat…). Warnings in Design summary have a 'select' button.\n\
+             5. Save writes each design as designs/<name>.json; Deploy puts it into the simulation.",
+        );
         ui.label(egui::RichText::new("Structure diagram").strong());
         ui.label(format!(
             "Press {} for a 2D drawing of the structure under test: each part coloured by its factor of safety (or load, bearing \
@@ -1415,7 +1488,7 @@ pub fn nav_window(
     let k = |a| settings.key_label(a);
     egui::Window::new("Navigate")
         .id(egui::Id::new("nav"))
-        .anchor(egui::Align2::LEFT_BOTTOM, [8.0, -8.0])
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -8.0])
         .resizable(false)
         .collapsible(true)
         .default_open(true)

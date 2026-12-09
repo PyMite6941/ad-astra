@@ -14,6 +14,7 @@
 //!   transfer — materials editor; export/import bundles between devices
 
 pub mod diagram;
+pub mod icon;
 pub mod parts;
 pub mod retro;
 pub mod settings;
@@ -181,6 +182,9 @@ pub fn run() {
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Ad Astra — solar system, spacecraft & base workbench".into(),
+            // Linux: the app id / WM_CLASS. Must match packaging/linux/register.sh, so a
+            // pinned dock icon and the running window are treated as the same app.
+            name: Some("ad-astra".into()),
             resolution: (1600, 900).into(),
             present_mode: PresentMode::AutoVsync,
             ..default()
@@ -201,6 +205,7 @@ pub fn run() {
     .add_systems(Startup, (retro::setup_retro_assets, setup_camera).chain())
     .add_systems(Startup, (space::setup_space, parts::setup_parts).after(retro::setup_retro_assets))
     .add_systems(Update, step_simulation)
+    .add_systems(Update, icon::set_window_icon)
     .add_systems(
         Update,
         (
@@ -218,6 +223,9 @@ pub fn run() {
             .after(step_simulation),
     )
     .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::ui_root, ui::nav_window, ui::settings_window, diagram::diagram_window, transfer::materials_window, transfer::transfer_window, space::draw_labels).chain());
+    if shot.is_none() {
+        app.add_systems(Update, icon::fit_small_screen);
+    }
     if let Some(cfg) = shot {
         app.insert_resource(cfg).add_systems(Update, shot::screenshot_driver);
     }
@@ -293,24 +301,33 @@ fn frame_camera(mut vs: ResMut<ViewState>, mut cam: Query<&mut PanOrbitCamera, W
     c.force_update = true;
 }
 
-/// The folder that holds `assets/`, `designs/` and `settings.json`.
+/// The folder that holds bundled `assets/`.
 ///
 /// Found once, in this order:
 ///   1. the current directory, if it has `assets/` (true under `cargo run`);
 ///   2. the executable's folder or one of its parents, if one has `assets/`
-///      (a copied/installed build that ships `assets/` next to it);
+///      (a copied/installed build that ships `assets/` next to it), or the
+///      `Resources` folder of a macOS .app;
 ///   3. the source folder this binary was compiled from (CARGO_MANIFEST_DIR),
 ///      so a double-clicked exe in C:/cargo-target/... still finds everything.
 /// Falls back to the current directory (textures then fail with a logged warning).
 pub fn project_dir() -> &'static std::path::Path {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let has_assets = |p: &std::path::Path| p.join("assets").is_dir();
+        // Look for our own files, not just any "assets" folder: launchers start apps in
+        // the home folder or "/", which may hold an unrelated one.
+        let has_assets = |p: &std::path::Path| p.join("assets/textures/2k_earth_daymap.jpg").is_file();
         let cwd = std::env::current_dir().unwrap_or_default();
         if has_assets(&cwd) {
             return cwd;
         }
         if let Ok(exe) = std::env::current_exe() {
+            // macOS bundle: Ad Astra.app/Contents/MacOS/ad-astra + Contents/Resources/assets
+            if let Some(res) = exe.ancestors().nth(2).map(|p| p.join("Resources")) {
+                if has_assets(&res) {
+                    return res;
+                }
+            }
             if let Some(found) = exe.ancestors().skip(1).take(4).find(|p| has_assets(p)) {
                 return found.to_path_buf();
             }
@@ -320,5 +337,38 @@ pub fn project_dir() -> &'static std::path::Path {
             return src;
         }
         cwd
+    })
+}
+
+/// Writable user data stays outside the install directory for packaged apps.
+pub fn data_dir() -> &'static std::path::Path {
+    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        // Explicit override: a portable copy on a USB stick, or two "devices" on one machine.
+        if let Some(dir) = std::env::var_os("AD_ASTRA_DATA_DIR").filter(|d| !d.is_empty()) {
+            return std::path::PathBuf::from(dir);
+        }
+        let project = project_dir();
+        if project.join("Cargo.toml").is_file() {
+            return project.to_path_buf();
+        }
+
+        #[cfg(target_os = "windows")]
+        let base = std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("APPDATA"))
+            .map(std::path::PathBuf::from);
+        #[cfg(target_os = "macos")]
+        let base = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .map(|home| home.join("Library").join("Application Support"));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".local").join("share")));
+        #[cfg(not(any(windows, unix)))]
+        let base: Option<std::path::PathBuf> = None;
+
+        base.map(|path| path.join("Ad Astra"))
+            .unwrap_or_else(|| project.to_path_buf())
     })
 }

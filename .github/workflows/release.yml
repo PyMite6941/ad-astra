@@ -1,0 +1,131 @@
+# Builds the Windows, macOS and Linux downloads.
+#   push a tag like v0.1.0   → build all three, then publish a GitHub release
+#   "Run workflow" button    → build all three as artifacts, publish nothing
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Overrides the Windows-only path in .cargo/config.toml.
+  CARGO_TARGET_DIR: target
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+
+      - name: Package portable app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\Ad-Astra\docs | Out-Null
+          Copy-Item target\release\ad-astra.exe dist\Ad-Astra\
+          Copy-Item assets dist\Ad-Astra\assets -Recurse
+          # README carries the CC BY 4.0 texture credit, which must ship with the textures.
+          Copy-Item README.md dist\Ad-Astra\
+          # User docs only: the developer guide stays in the repository.
+          Copy-Item docs\*.md dist\Ad-Astra\docs\ -Exclude development.md
+          Compress-Archive -Path dist\Ad-Astra\* -DestinationPath dist\Ad-Astra-windows-x64.zip
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $env:APP_VERSION = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\Ad-Astra.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/Ad-Astra-Setup.exe
+            dist/Ad-Astra-windows-x64.zip
+          if-no-files-found: error
+
+  linux:
+    # An older Ubuntu on purpose: a binary runs on distros at least as new as its builder.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++ pkg-config libx11-dev libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 desktop-file-utils
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+
+      - name: Check the menu entry
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/share"
+          bash packaging/linux/register.sh add target/release/ad-astra assets/icon/ad-astra-256.png
+          desktop-file-validate "$XDG_DATA_HOME/applications/ad-astra.desktop"
+
+      - name: Package
+        run: |
+          d=dist/ad-astra
+          mkdir -p $d/docs
+          cp target/release/ad-astra $d/
+          cp -R assets README.md $d/
+          cp docs/*.md $d/docs/ && rm $d/docs/development.md
+          cp packaging/linux/*.sh $d/ && chmod +x $d/*.sh
+          tar -C dist -czf dist/Ad-Astra-linux-x64.tar.gz ad-astra
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/Ad-Astra-linux-x64.tar.gz
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - name: Build for Apple Silicon and Intel
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          lipo -create -output ad-astra target/{aarch64,x86_64}-apple-darwin/release/ad-astra
+
+      - name: Package
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          mkdir -p res/docs dist/dmg
+          cp -R assets README.md res/
+          cp docs/*.md res/docs/ && rm res/docs/development.md
+          bash packaging/macos/make-app.sh ad-astra "dist/dmg/Ad Astra.app" "$version" res
+          plutil -lint "dist/dmg/Ad Astra.app/Contents/Info.plist"
+          codesign --verify --strict "dist/dmg/Ad Astra.app"
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname "Ad Astra" -srcfolder dist/dmg -format UDZO dist/Ad-Astra-macos.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/Ad-Astra-macos.dmg
+          if-no-files-found: error
+
+  publish:
+    # Only if all three built, so a release never misses a platform.
+    needs: [windows, linux, macos]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dl/* --verify-tag --title "Ad Astra $GITHUB_REF_NAME" --generate-notes

@@ -22,3 +22,4 @@ pub mod base;
 pub mod presets;
 pub mod world;
 pub mod bundle;
+pub mod catalog;

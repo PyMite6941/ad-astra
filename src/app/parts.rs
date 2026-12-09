@@ -354,6 +354,10 @@ pub fn builder_input(
                 rotate_part(&mut editor, sel, DVec3::Y, 90.0);
             } else if jp(Action::Rotate90X) {
                 rotate_part(&mut editor, sel, DVec3::X, 90.0);
+            } else if jp(Action::RestOnSupport) {
+                rest_part(&mut editor, sel);
+            } else if jp(Action::Mirror) {
+                mirror_part(&mut editor, sel);
             }
         }
     }
@@ -483,6 +487,30 @@ pub fn duplicate(editor: &mut Editor, id: u32) {
         p.id = editor.design.next_part_id();
         p.name = format!("{} copy", p.name);
         p.position[0] += p.size[0].max(editor.snap_m);
+        editor.selected = Some(p.id);
+        editor.design.parts.push(p);
+    }
+}
+
+/// Drop a part straight down onto the part below it (or the ground).
+pub fn rest_part(editor: &mut Editor, id: u32) {
+    if let Some(y) = ad_astra::sim::catalog::rest_y(&editor.design, id)
+        && let Some(p) = editor.design.part_mut(id)
+    {
+        p.position[1] = y;
+    }
+}
+
+/// Add a mirror image of a part on the other side of the X = 0 centre line
+/// (for pairs: legs, panels, side tanks). Reflecting across X maps the rotation
+/// quaternion (w, x, y, z) to (w, x, −y, −z).
+pub fn mirror_part(editor: &mut Editor, id: u32) {
+    if let Some(mut p) = editor.design.part(id).cloned() {
+        let q = p.rotation();
+        p.id = editor.design.next_part_id();
+        p.name = format!("{} (mirror)", p.name);
+        p.position[0] = -p.position[0];
+        set_rotation(&mut p, DQuat::from_xyzw(q.x, -q.y, -q.z, q.w));
         editor.selected = Some(p.id);
         editor.design.parts.push(p);
     }

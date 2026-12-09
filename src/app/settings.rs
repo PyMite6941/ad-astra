@@ -1,5 +1,5 @@
 //! User settings: key bindings, camera speeds, mouse layout — saved to
-//! `settings.json` next to the program's working directory — plus the camera
+//! `settings.json` in the user's data directory — plus the camera
 //! navigation system that uses them.
 //!
 //! NAVIGATION MODEL. The camera orbits a *focus point* at a *distance* (radius).
@@ -21,9 +21,9 @@ use std::collections::BTreeMap;
 
 pub const SETTINGS_FILE: &str = "settings.json";
 
-/// Where settings.json lives (the project folder, see `project_dir`).
+/// Where settings.json lives.
 pub fn settings_path() -> std::path::PathBuf {
-    super::project_dir().join(SETTINGS_FILE)
+    super::data_dir().join(SETTINGS_FILE)
 }
 
 /// Everything a key can be bound to.
@@ -63,10 +63,12 @@ pub enum Action {
     Duplicate,
     Undo,
     Redo,
+    RestOnSupport,
+    Mirror,
 }
 
 impl Action {
-    pub const ALL: [Action; 34] = [
+    pub const ALL: [Action; 36] = [
         Action::StructureDiagram,
         Action::Settings,
         Action::Help,
@@ -101,6 +103,8 @@ impl Action {
         Action::Duplicate,
         Action::Undo,
         Action::Redo,
+        Action::RestOnSupport,
+        Action::Mirror,
     ];
 
     pub fn label(self) -> &'static str {
@@ -137,6 +141,8 @@ impl Action {
             Action::Rotate90X => "Builder: tip part 90° (X axis)",
             Action::DeletePart => "Builder: delete part",
             Action::Duplicate => "Builder: duplicate part",
+            Action::RestOnSupport => "Builder: drop part onto what's below",
+            Action::Mirror => "Builder: mirror copy across the centre line",
             Action::Undo => "Builder: undo",
             Action::Redo => "Builder: redo",
         }
@@ -154,6 +160,8 @@ impl Action {
             | Action::Rotate90X
             | Action::DeletePart
             | Action::Duplicate
+            | Action::RestOnSupport
+            | Action::Mirror
             | Action::Undo
             | Action::Redo => "Builder",
             _ => "Camera",
@@ -196,6 +204,8 @@ impl Action {
             Action::Rotate90X => k(KeyCode::KeyT),
             Action::DeletePart => k(KeyCode::Delete),
             Action::Duplicate => c(KeyCode::KeyD),
+            Action::RestOnSupport => k(KeyCode::KeyB),
+            Action::Mirror => c(KeyCode::KeyM),
             Action::Undo => c(KeyCode::KeyZ),
             Action::Redo => c(KeyCode::KeyY),
         }

@@ -1,6 +1,7 @@
 # How Ad Astra works
 
 This is a guided tour of the code, written so you can follow and check every number the app shows.
+It is the technical reference. To learn how to *use* the app, start with the [documentation index](README.md).
 It goes in reading order: the overall layout, then the simulation library module by module, then the viewer and builder.
 
 Every formula below also appears as a `//!` comment at the top of the file that implements it.
@@ -274,7 +275,7 @@ water circulated (transpired) is reported separately — it is recycled, not los
 | `diagram.rs` | 2D structure diagram: silhouettes coloured by factor of safety / load / bearing / UV, load paths, forces, wall tension |
 | `transfer.rs` | Materials editor (`materials.json`), Export / import window for `*.astra.json` bundles, drag-and-drop of files onto the window |
 
-**Where files live.** `project_dir()` in `mod.rs` picks the folder that holds `assets/`. It tries the current directory, then the `.exe`'s folder and its parents, then the source folder the binary was built from. `designs/`, `exports/`, `materials.json` and `settings.json` all live there, so a double-clicked `.exe` in `C:/cargo-target/...` behaves the same as `cargo run`.
+**Where files live.** `project_dir()` in `mod.rs` locates bundled `assets/`, checking the current directory, then the `.exe`'s folder and its parents, then the source folder the binary was built from. `data_dir()` keeps editable files in the source folder during development and in the user's data directory for installed apps (`%LOCALAPPDATA%/Ad Astra` on Windows). This lets the app run from a protected installation folder without losing saved work.
 
 **The coordinate swap.**
 - The sim uses Z-up ecliptic coordinates. Bevy is Y-up.
@@ -296,55 +297,28 @@ water circulated (transpired) is reported separately — it is recycled, not los
 - MSAA off
 - distance fog
 
-### Builder (Roblox Studio-style)
+### Builder internals
 
-**Windows:**
-- **Toolbox:**
-  - Select, Move, Scale and Rotate tools (keys 1–4).
-  - Snap settings in m and °.
-  - Insert-part buttons, undo/redo, duplicate and delete.
-  - New design, presets, Save and Load.
-- **Explorer:** parts grouped into folders by `group`.
-- **Properties:** name, folder, shape, colour, size, position, rotation, Anchored, stage, material (with its data and trust badge), hollow + wall thickness, equipment mass, function and the function's fields. Derived volume and mass update live.
-- **Design summary & deploy:**
-  - Mass, centre of mass, Cd, stage order and validation errors.
-  - Deploy to any body, on the surface (lat/lon) or in orbit (periapsis/apoapsis/inclination).
+How to use the builder: see the [builder guide](builder.md). How it works:
+- **Picking:** each part is tested with a ray against its oriented bounding box, in the part's local frame (`parts::ray_part`).
+- **Handles:** dragging finds the closest point between the mouse ray and the handle's axis, then snaps the change to the grid (`parts::apply_drag`).
+- **Undo:** each finished change is one undo step. `Editor::commit_if_changed` compares the design with the last committed copy.
+- **Catalog and placement** (`sim/catalog.rs`):
+  - Catalog parts are built with their base on y = 0.
+  - `place` moves a new part so its axis-aligned box touches the anchor part's box: on top, below, beside (+X) or on the ground past the design.
+  - `rest_y` drops a part onto the highest part whose footprint overlaps it, or onto the ground.
+  - Tank capacity = interior volume × storage density, so catalog tanks are always valid.
+  - The tests also build the base and rocket from [getting started](getting-started.md) step by step. They check that the base is valid with nothing floating, and that the rocket climbs more than 5 km in its first minute.
+- **Mirror:** reflection across the X = 0 plane maps the rotation quaternion (w, x, y, z) to (w, x, −y, −z).
+- **Designs:** saved as `designs/<name>.json`, plain serde JSON.
 
-**Direct manipulation:**
-- Click a part to select it.
-  - Picking is a ray against each part's oriented bounding box, done in the part's local frame.
-- Handles:
-  - **Arrows** move along world axes.
-  - **Stubs** scale one face while the opposite face stays put.
-  - **Rings** rotate.
-- Dragging projects the mouse ray onto the handle axis (closest point between two lines) and snaps the change to the grid.
-- Each finished change is one undo step: `commit_if_changed` compares against the last committed design.
+### Camera and settings internals
 
-**Shortcuts (defaults, all rebindable):** Ctrl+Z/Ctrl+Y undo/redo, Ctrl+D duplicate, Del delete, R/T rotate 90° about Y/X, 1–4 pick a tool. Windows: G structure diagram, M materials, F6 export / import, F10 settings, F1 help.
-
-Designs are saved as `designs/<name>.json`, a readable serde JSON file you can edit by hand.
-
-### Controls & settings
-
-**Zooming** multiplies the camera distance; it does not add a fixed step. So one scroll notch is the same relative change at 2 m from a habitat as at 30 AU from the Sun.
-
-Ways to move the camera:
-- **Fine and fast control:** hold Shift for fine control (×0.2) or Alt for fast (×4). This works for the mouse and keys alike, and both factors are adjustable.
-- **Navigate panel** (bottom-left):
-  - shows the distance in real units (m, km or AU)
-  - has a logarithmic zoom slider that spans the whole range in one drag
-  - has ×2 zoom buttons, Focus and Reset
-- **Keyboard:**
-  - WASD pans and E/Q moves up/down, at a speed proportional to the distance.
-  - The arrow keys orbit.
-  - `=` and `-` zoom while held.
-  - F focuses on the selection; Home resets the view.
-
-**Settings** (F10 or ⚙):
-- Every key can be rebound: click the key, then press the new one. Holding Ctrl or Shift makes it a combination.
-- The window warns about keys that are bound twice.
-- You can switch the mouse layout between *left orbit / right pan* and Roblox-style *right orbit / middle pan*.
-- Changes save straight away to `settings.json`. That file is plain JSON, can be edited by hand, and is ignored by git.
+How to use them: see [controls](controls.md).
+- Zoom is multiplicative, so every scale from metres to AU behaves the same.
+- Keyboard pan speed is proportional to the camera radius.
+- Shift and Alt multiply every mouse sensitivity and key speed.
+- Bindings are stored by key name (`"KeyG"`, `"F10"`) in `settings.json`. `Settings::fill_missing` gives actions added in newer versions their defaults.
 
 ### Structure diagram (G by default)
 
@@ -363,44 +337,31 @@ The diagram is a 2D engineering drawing of the structure under test: the Builder
 
 In the Builder, the design is tested at a body, latitude and longitude that you choose in the diagram window. It is re-tested automatically as you edit, up to 5 times a second. Hovering a part shows all its numbers; clicking selects it.
 
-### Your own materials (`M`)
+### User materials
 
-The Materials window lists the built-in catalog, which is read-only, followed by your own materials, marked ★.
+How to use them: see [materials and sharing](materials-and-sharing.md).
+- `MaterialDef::problems()` holds every rule a material must pass. The built-ins are tested against it too.
+- Parts refer to materials by `id`, and the physics holds `&'static Material`. So user materials are leaked into a global registry, and editing one registers a new entry under the same id. Nothing holding the old one is ever left dangling.
+- User materials are saved in `materials.json` and loaded before the app starts (`transfer::load_user_materials`).
 
-**Making one:** choose **Duplicate**, edit it, then **Save**. Your materials are stored in `materials.json` in the project folder.
-- In the editor, numbers are shown in friendly units (MPa, GPa). They are stored in SI units.
-- Every save is checked by `MaterialDef::problems()` in `sim/materials.rs`, the same rules the built-ins must pass:
-  - Poisson's ratio must be in [0, 0.5).
-  - Ultimate strength must be ≥ yield strength.
-  - Minimum temperature must be below maximum temperature.
-  - Fabrics may have 0 compressive strength, and loose soil may have 0 tensile strength, but not both.
-- A copied material starts as **ASSUMPTION** and stays that way until you pick a confidence you can back with a source.
+### Export bundles (`sim/bundle.rs`)
 
-**How it works:** parts refer to materials by `id`, and the physics holds `&'static Material`. So your materials are leaked into a global registry. Editing one registers a new entry under the same id, and nothing holding the old one is ever left dangling.
-
-### Moving work between devices (`F6`)
-
-`sim/bundle.rs` defines one JSON file, `*.astra.json`. Each section is optional.
+How to use them: see [materials and sharing](materials-and-sharing.md#moving-work-between-computers-f6). One JSON file, `*.astra.json`, with optional sections:
 
 | Section | Contents |
 |---|---|
-| `materials` | every material the bundle uses, **built-ins included**, so the other device computes with identical numbers even if its catalog is a different version |
+| `materials` | every material the bundle uses, **built-ins included** |
 | `designs` | builder designs |
-| `scenario` | clock `t`, warp, and a snapshot of every craft and base (`CraftSnapshot`, `BaseSnapshot`) |
-| `settings` | key bindings and camera tuning |
+| `scenario` | clock `t`, warp, and `CraftSnapshot` / `BaseSnapshot` for every object |
+| `settings` | app settings, stored as opaque JSON |
 
 **What a snapshot stores:**
-- **Craft:** state vector, nose, status, autopilot program, fuel per tank, battery charge, UV dose and event log.
-- **Base:** inventory, cabin gases, battery charge and UV dose.
+- **Craft:** state vector, nose, status, program, fuel per tank, battery, UV dose and event log.
+- **Base:** inventory, cabin gases, battery, UV dose and event log.
 
-The structural report, charts and drawn trails are recomputed rather than stored.
+Everything else is recomputed on load: the structural report, charts and trails.
 
-**Import rules** (nothing is overwritten silently):
-- A material that is new here is added.
-- If one with the same id and the same numbers already exists, that one is reused.
-- If one has the same id but different numbers, it is added as `<id>_imported`, and every imported design and object is re-pointed to it. Importing the same file again reuses that copy. You can choose "replace mine" instead; this works only for your own materials, never built-ins.
-- Designs are saved to `designs/`. If a *different* design already has that name, the import gets a "(2)" suffix.
-- The simulation can **replace** yours, be **added** to it, or be **skipped**.
+**Conflicts:** a material with the same id but different numbers is imported as `<id>_imported`, and the imported designs are re-pointed to it. Importing again reuses that copy.
 
 **Exactness:**
 - `serde_json` is built with `float_roundtrip`, so every number reads back bit-identical. `bundle::tests::scenario_round_trip_continues_the_same_flight` checks this: the same state stepped the same way gives the same flight.
@@ -414,28 +375,13 @@ The structural report, charts and drawn trails are recomputed rather than stored
 
 ## 6. Running and checking
 
-`install.sh`, `run.sh` and `update.sh` wrap the commands below. Their shared logic is in `scripts/common.sh`, which:
-- detects the OS;
-- picks the build folder (`.cargo/config.toml`'s `C:/cargo-target` path only makes sense on Windows);
-- checks that Rust is at least 1.85, which edition 2024 needs.
-
-`update.sh` only fast-forwards. It stops rather than merge over local changes, and it never touches `designs/`, `exports/`, `materials.json` or `settings.json`. `.gitattributes` keeps the scripts' line endings LF so they run on Linux and macOS.
-
 ```
-cargo run --release                      # the app
-cargo test                               # every formula test (sim) + picking/handle tests (app)
-cargo run --release -- --screenshot shot.png --view earth --frames 120 --warp 100
-cargo run --release -- --screenshot diag.png --view builder --diagram   # or --settings, --materials, --transfer
-
-# scripted export / import (used to test two "devices" = two folders)
-cargo run --release -- --screenshot a.png --view earth --warp 1000 --export-as from-a
-cargo run --release -- --screenshot b.png --view earth --transfer --import-file exports/from-a.astra.json --apply-import
+./install.sh --test        # build + every test
+./run.sh                   # the app
+cargo test                 # formula tests (sim) + picking, handle and settings tests (app)
 ```
 
-- `--export-as NAME` exports everything halfway through the run; `--import-file PATH` opens a bundle in the import preview, and `--apply-import` imports it with the default choices.
-- The screenshot run exits once the PNG is on disk (up to 600 frames on a first launch while shaders compile).
-- `--view` accepts `solar | earth | moon | mars | jupiter | saturn | builder | base`.
-- The build directory is set in `.cargo/config.toml` (outside OneDrive), with `jobs = 4` so a 16 GB machine does not run out of memory.
+Screenshot mode, scripted export/import between two "devices", and how to add parts, materials and keys are covered in [development](https://github.com/PyMite6941/ad-astra/blob/main/docs/development.md).
 
 ## 7. Known limitations (on purpose, for now)
 - Attitude is instantaneous: there are no rotational dynamics or moments of inertia in flight.

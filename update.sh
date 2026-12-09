@@ -71,4 +71,13 @@ if [ "$RUN_TESTS" = 1 ]; then
     say "Running tests"
     cargo test --locked
 fi
-say "Done. Start it with ./run.sh"
+# Refresh the launcher entry, if there is one (on macOS the app holds a copy of the binary).
+case "$OS" in
+    windows) entry="$(cygpath -u "${APPDATA:-}")/Microsoft/Windows/Start Menu/Programs/Ad Astra.lnk" ;;
+    macos) entry="$HOME/Applications/Ad Astra.app" ;;
+    *) entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/ad-astra.desktop" ;;
+esac
+if [ -e "$entry" ]; then
+    bash scripts/shortcut.sh || warn "could not refresh the launcher shortcut"
+fi
+say "Done. Start it from your apps, or with ./run.sh"

@@ -2,6 +2,8 @@
 BUGS.md
 help.md
 plan.md
+# Briefs for AI agents / other projects: not documentation for this app
+docs/AGENT-HANDOFF-*.md
 
 # Cargo build output
 target/
@@ -11,3 +13,6 @@ settings.json
 
 # bundles written by Export / import (move them between devices yourself)
 exports/
+
+# release packaging output (installer / portable zip)
+dist/

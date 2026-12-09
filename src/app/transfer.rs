@@ -1,6 +1,6 @@
 //! Materials editor + export/import between devices.
 //!
-//! * `materials.json` (project folder) holds YOUR materials; loaded at start-up,
+//! * `materials.json` (user data folder) holds YOUR materials; loaded at start-up,
 //!   rewritten whenever you save/delete one in the Materials window.
 //! * `exports/*.astra.json` are bundles (see sim::bundle for the format and the
 //!   import rules). Put one on the other device (USB stick, e-mail, or just let
@@ -28,17 +28,21 @@ pub const EXPORT_DIR: &str = "exports";
 pub const BUNDLE_EXT: &str = ".astra.json";
 
 fn materials_path() -> PathBuf {
-    super::project_dir().join(MATERIALS_FILE)
+    super::data_dir().join(MATERIALS_FILE)
 }
 fn export_dir() -> PathBuf {
-    super::project_dir().join(EXPORT_DIR)
+    super::data_dir().join(EXPORT_DIR)
 }
 fn design_dir() -> PathBuf {
-    super::project_dir().join(super::ui::DESIGN_DIR)
+    super::data_dir().join(super::ui::DESIGN_DIR)
 }
 
 /// Called once before the app starts, so every lookup already sees user materials.
 pub fn load_user_materials() {
+    if let Err(e) = std::fs::create_dir_all(super::data_dir()) {
+        eprintln!("WARNING could not create user data folder {}: {e}", super::data_dir().display());
+        return;
+    }
     let Ok(text) = std::fs::read_to_string(materials_path()) else {
         return;
     };

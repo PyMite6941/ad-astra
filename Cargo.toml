@@ -2,6 +2,7 @@
 name = "ad-astra"
 version = "0.1.0"
 edition = "2024"
+description = "Solar-system, spacecraft and base simulation workbench"
 
 # Two targets in one package:
 #   src/lib.rs  -> the `ad_astra` library: ALL physics / engineering maths,
@@ -25,6 +26,13 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers read back bit-identical, so an exported simulation
 # continues exactly where it left off on another device.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# Only for winit's Icon type (window / taskbar icon); same version Bevy uses.
+winit = { version = "0.30", default-features = false }
+
+# Embeds packaging/windows/ad-astra.ico in ad-astra.exe (Explorer, Start menu,
+# pinned taskbar button). See build.rs.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]

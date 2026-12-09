@@ -3,6 +3,7 @@
 #
 #   ./install.sh            check everything and build
 #   ./install.sh --test     also run the test suite
+#   ./install.sh --no-shortcut   don't add it to the Start menu / app launcher
 #   ./install.sh --yes      don't ask before installing Rust (Linux/macOS)
 #
 # On Windows, run it from Git Bash.
@@ -11,12 +12,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/scripts/common.sh"
 
 RUN_TESTS=0
 ASSUME_YES=0
+SHORTCUT=1
 for a in "$@"; do
     case "$a" in
         --test) RUN_TESTS=1 ;;
+        --no-shortcut) SHORTCUT=0 ;;
         --yes | -y) ASSUME_YES=1 ;;
         -h | --help)
-            sed -n '2,8p' "$0"
+            sed -n '2,9p' "$0"
             exit 0
             ;;
         *) die "unknown option: $a (try --help)" ;;
@@ -74,6 +77,10 @@ if [ "$RUN_TESTS" = 1 ]; then
     cargo test --locked
 fi
 
-say "Installed. Start it with ./run.sh"
+if [ "$SHORTCUT" = 1 ]; then
+    bash scripts/shortcut.sh || warn "could not add the launcher shortcut; ./run.sh still works"
+fi
+
+say "Installed. Start it from your apps, or with ./run.sh"
 echo "    binary: $EXE"
 echo "    your data stays in this folder: designs/, exports/, materials.json, settings.json"
