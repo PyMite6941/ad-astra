@@ -21,6 +21,7 @@ use ad_astra::sim::world::World;
 use bevy::prelude::*;
 use bevy::window::FileDragAndDrop;
 use bevy_egui::{EguiContexts, egui};
+use ad_astra::files;
 use std::path::{Path, PathBuf};
 
 pub const MATERIALS_FILE: &str = "materials.json";
@@ -39,11 +40,11 @@ fn design_dir() -> PathBuf {
 
 /// Called once before the app starts, so every lookup already sees user materials.
 pub fn load_user_materials() {
-    if let Err(e) = std::fs::create_dir_all(super::data_dir()) {
+    if let Err(e) = files::create_dir_all(super::data_dir()) {
         eprintln!("WARNING could not create user data folder {}: {e}", super::data_dir().display());
         return;
     }
-    let Ok(text) = std::fs::read_to_string(materials_path()) else {
+    let Ok(text) = files::read_to_string(&materials_path()) else {
         return;
     };
     // Runs before Bevy's logger exists, so report on stderr directly.
@@ -55,7 +56,7 @@ pub fn load_user_materials() {
 }
 
 fn save_user_materials() -> Result<(), String> {
-    std::fs::write(materials_path(), materials::custom_json())
+    files::write(&materials_path(), &materials::custom_json())
         .map_err(|e| format!("could not write {MATERIALS_FILE}: {e}"))
 }
 
@@ -357,16 +358,16 @@ impl TransferState {
         self.import_msg.clear();
         self.imported_designs.clear();
         self.path = path.display().to_string();
-        let read = std::fs::metadata(path)
+        let read = files::len(path)
             .map_err(|e| e.to_string())
-            .and_then(|m| {
-                if m.len() > bundle::MAX_BYTES {
+            .and_then(|len| {
+                if len > bundle::MAX_BYTES {
                     Err("file is larger than 64 MB".into())
                 } else {
                     Ok(())
                 }
             })
-            .and_then(|_| std::fs::read_to_string(path).map_err(|e| e.to_string()));
+            .and_then(|_| files::read_to_string(path).map_err(|e| e.to_string()));
         match read.and_then(|t| bundle::parse(&t)) {
             Ok(b) => {
                 // Sensible defaults for what is in the file.
@@ -494,7 +495,8 @@ pub fn transfer_window(
                 if ui.button("⬆ Export").clicked() {
                     export_now(st, &settings, &world, &editor.design);
                 }
-                if ui.button("📂 Open exports folder").clicked() {
+                // In a browser the page's Files panel downloads exports instead.
+                if !cfg!(target_arch = "wasm32") && ui.button("📂 Open exports folder").clicked() {
                     open_in_file_manager(&export_dir());
                 }
             });
@@ -505,9 +507,7 @@ pub fn transfer_window(
             // ------------------------------------------------------------ import
             ui.separator();
             ui.heading("Import");
-            let files: Vec<PathBuf> = std::fs::read_dir(export_dir())
-                .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.to_string_lossy().ends_with(BUNDLE_EXT)).collect())
-                .unwrap_or_default();
+            let files: Vec<PathBuf> = files::list(&export_dir()).into_iter().filter(|p| p.to_string_lossy().ends_with(BUNDLE_EXT)).collect();
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("In ./{EXPORT_DIR}:"));
                 if files.is_empty() {
@@ -631,7 +631,7 @@ pub fn export_now(st: &mut TransferState, settings: &Settings, world: &World, de
     let path = export_dir().join(format!("{}{BUNDLE_EXT}", safe_file_name(&st.name)));
     let json = bundle::to_json(&b);
     st.export_msg =
-        match std::fs::create_dir_all(export_dir()).and_then(|_| std::fs::write(&path, &json)) {
+        match files::write(&path, &json) {
             Ok(()) => {
                 let mut s = format!(
                     "Exported {} materials, {} designs{}{} → {} ({:.0} KB)",
@@ -725,7 +725,7 @@ pub fn file_drop(
         let FileDragAndDrop::DroppedFile { path_buf, .. } = ev else {
             continue;
         };
-        let is_bundle = std::fs::read_to_string(path_buf)
+        let is_bundle = files::read_to_string(path_buf)
             .ok()
             .is_some_and(|t| t.contains("\"ad-astra-bundle\""));
         if !is_bundle && let Ok(d) = Design::load(path_buf) {

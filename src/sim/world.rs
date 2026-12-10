@@ -109,7 +109,8 @@ impl World {
             return;
         }
         let total = real_dt.min(0.25) * self.warp;
-        let start = std::time::Instant::now();
+        // std's Instant panics in a browser; web_time's is the same thing on desktops.
+        let start = web_time::Instant::now();
         let chunk = (total / 8.0).max(1e-3);
         let mut done = 0.0;
         self.warp_limited = false;

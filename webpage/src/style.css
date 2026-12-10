@@ -1,0 +1,40 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, "Segoe UI", sans-serif;
+  background: #000005;
+  color: #dde;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; }
+#stage { position: fixed; inset: 0; }
+/* Bevy sizes the canvas to this parent (fit_canvas_to_parent). */
+#bevy { width: 100%; height: 100%; display: block; outline: none; }
+
+#loading, #problem {
+  position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+  gap: 0.6rem; background: #000005; text-align: center; padding: 1rem;
+}
+#loading[hidden], #problem[hidden] { display: none; }
+#loading img { image-rendering: pixelated; }
+#loading h1, #problem h1 { margin: 0; font-weight: 600; letter-spacing: 0.05em; }
+#loading progress { width: min(320px, 70vw); }
+#problem { max-width: 40rem; margin: auto; }
+a { color: #8bf; }
+
+#files-button {
+  position: fixed; right: 8px; bottom: 8px; z-index: 2;
+  font: inherit; font-size: 0.85rem; padding: 0.3rem 0.7rem;
+  background: #1b1b2b; color: #dde; border: 1px solid #446; cursor: pointer;
+}
+#files-button:hover { background: #26263a; }
+dialog#files {
+  background: #12121c; color: #dde; border: 1px solid #446; max-width: min(36rem, 92vw);
+}
+dialog#files::backdrop { background: rgb(0 0 0 / 0.6); }
+.files-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.files-head h2 { margin: 0; font-size: 1.1rem; }
+.files-head button { background: none; border: 0; color: inherit; font-size: 1.1rem; cursor: pointer; }
+.hint { font-size: 0.85rem; opacity: 0.8; }
+#export-list { padding-left: 1.2rem; }
+#export-list li { margin: 0.3rem 0; }
+#export-list button { font: inherit; font-size: 0.8rem; margin-left: 0.4rem; cursor: pointer; }
+.upload { display: grid; gap: 0.4rem; font-size: 0.9rem; }

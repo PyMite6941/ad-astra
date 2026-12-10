@@ -287,7 +287,7 @@ impl Default for Settings {
 impl Settings {
     /// Load settings.json; missing file or missing entries fall back to defaults.
     pub fn load() -> Settings {
-        let mut s: Settings = std::fs::read_to_string(settings_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut s: Settings = ad_astra::files::read_to_string(&settings_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         s.fill_missing();
         s
     }
@@ -299,7 +299,7 @@ impl Settings {
     }
     pub fn save(&self) -> std::io::Result<()> {
         let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(settings_path(), text)
+        ad_astra::files::write(&settings_path(), &text)
     }
     pub fn bind(&self, a: Action) -> KeyBind {
         self.binds.get(&a).cloned().unwrap_or_else(|| a.default_bind())

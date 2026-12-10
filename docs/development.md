@@ -96,6 +96,15 @@ How each system shows and pins the app:
 
 User data is kept outside the installed app, so updating or uninstalling never touches it.
 
+## Web version
+
+`webpage/` is the browser version: the same Rust app compiled to WebAssembly, shown by a small Vite page (Node 20+).
+
+- **Build:** `scripts/build-web.sh` (needs the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` at the `Cargo.lock` version). Output: `webpage/dist`. The **Web build** workflow builds it on every push and uploads it as the `webpage` artifact.
+- **Files:** in a browser, `ad_astra::files` saves to `localStorage` under `/ad-astra/...` instead of files. The page's **Files** panel downloads exports and imports uploaded files.
+- **Textures** are built into the `.wasm` file (`retro.rs`), since a browser can't read `assets/`.
+- **Deploy:** the GitHub workflow holds no Vercel token. Download the artifact (`gh run download -n webpage -D webpage/dist`), then deploy that folder with the Vercel CLI. `webpage/public/vercel.json` sets a strict Content-Security-Policy and other security headers.
+
 ## Common changes
 
 ### Add a catalog part

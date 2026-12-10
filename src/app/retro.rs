@@ -307,7 +307,7 @@ fn rgba_image(w: u32, h: u32, data: Vec<u8>) -> Image {
 /// is missing or unreadable (the caller falls back to a flat colour).
 pub fn load_retro_texture(path: &str, w: u32, h: u32) -> Option<Image> {
     let full = super::project_dir().join("assets").join(path);
-    let bytes = match std::fs::read(&full) {
+    let bytes = match read_asset(path, &full) {
         Ok(b) => b,
         Err(e) => {
             warn!("texture {} not loaded ({e}); the body will be drawn untextured", full.display());
@@ -325,6 +325,30 @@ pub fn load_retro_texture(path: &str, w: u32, h: u32) -> Option<Image> {
         }
     }
     Some(rgba_image(w, h, small))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_asset(_rel: &str, full: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(full)
+}
+
+/// In a browser there are no files to read, so the textures are built into the
+/// program (about 7 MB).
+#[cfg(target_arch = "wasm32")]
+fn read_asset(rel: &str, _full: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    macro_rules! textures {
+        ($($f:literal),* $(,)?) => {
+            match rel {
+                $(concat!("textures/", $f) => Ok(include_bytes!(concat!("../../assets/textures/", $f)).to_vec()),)*
+                _ => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "not built in")),
+            }
+        };
+    }
+    textures!(
+        "2k_earth_clouds.jpg", "2k_earth_daymap.jpg", "2k_jupiter.jpg", "2k_mars.jpg", "2k_mercury.jpg",
+        "2k_moon.jpg", "2k_neptune.jpg", "2k_saturn.jpg", "2k_saturn_ring_alpha.png", "2k_stars_milky_way.jpg",
+        "2k_sun.jpg", "2k_uranus.jpg", "2k_venus_atmosphere.jpg", "2k_venus_surface.jpg",
+    )
 }
 
 /// Cheap deterministic hash → 0..1 (for procedural noise without a dependency).

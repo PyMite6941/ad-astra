@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# made by scripts/build-web.sh
+public/pkg/
+.vercel/

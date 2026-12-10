@@ -174,7 +174,6 @@ impl Design {
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<PathBuf> {
-        std::fs::create_dir_all(dir)?;
         let safe: String = self
             .name
             .chars()
@@ -182,28 +181,24 @@ impl Design {
             .collect();
         let path = dir.join(format!("{safe}.json"));
         let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(&path, json)?;
+        crate::files::write(&path, &json)?;
         Ok(path)
     }
 
     /// Load a design file. Rejects files over 4 MB (designs are untrusted input).
     pub fn load(path: &Path) -> Result<Design, String> {
-        let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
-        if meta.len() > 4 * 1024 * 1024 {
+        let len = crate::files::len(path).map_err(|e| e.to_string())?;
+        if len > 4 * 1024 * 1024 {
             return Err("design file is larger than 4 MB".into());
         }
-        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let text = crate::files::read_to_string(path).map_err(|e| e.to_string())?;
         serde_json::from_str(&text).map_err(|e| format!("not a valid design file: {e}"))
     }
 }
 
 /// All `.json` designs in a folder.
 pub fn list_designs(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect())
-        .unwrap_or_default();
-    v.sort();
-    v
+    crate::files::list(dir).into_iter().filter(|p| p.extension().is_some_and(|x| x == "json")).collect()
 }
 
 /// Convenience used by presets: total resource of one kind held in tanks.

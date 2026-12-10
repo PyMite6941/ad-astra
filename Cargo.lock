@@ -102,6 +102,8 @@ dependencies = [
  "bevy_panorbit_camera",
  "serde",
  "serde_json",
+ "web-sys",
+ "web-time",
  "winit",
  "winresource",
 ]

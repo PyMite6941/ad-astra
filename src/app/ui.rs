@@ -84,7 +84,8 @@ impl Default for UiMemory {
     }
 }
 
-/// Add Windows system fonts as fallbacks so symbols like ₂, Δ, σ, μ, ° render.
+/// Add system fonts as fallbacks so symbols like ₂, Δ, σ, μ, ° render. Missing
+/// files are skipped (in a browser none exist and egui's built-in font is used).
 pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) -> Result {
     if *done {
         return Ok(());
@@ -92,7 +93,16 @@ pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) -> Result 
     *done = true;
     let ctx = contexts.ctx_mut()?;
     let mut fonts = egui::FontDefinitions::default();
-    for (name, path) in [("segoe", "C:/Windows/Fonts/segoeui.ttf"), ("segoe_sym", "C:/Windows/Fonts/seguisym.ttf")] {
+    for (name, path) in [
+        ("segoe", "C:/Windows/Fonts/segoeui.ttf"),
+        ("segoe_sym", "C:/Windows/Fonts/seguisym.ttf"),
+        ("helvetica", "/System/Library/Fonts/Helvetica.ttc"),
+        ("arial_unicode", "/Library/Fonts/Arial Unicode.ttf"),
+        ("dejavu", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ("dejavu_fedora", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"),
+        ("dejavu_arch", "/usr/share/fonts/TTF/DejaVuSans.ttf"),
+        ("noto", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+    ] {
         if let Ok(bytes) = std::fs::read(path) {
             fonts.font_data.insert(name.into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
             for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {

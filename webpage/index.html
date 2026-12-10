@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ad Astra</title>
+    <meta name="description" content="Design spaceships, satellites and surface bases and simulate them in a moving solar system. Runs in your browser." />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="bevy" tabindex="0" aria-label="Ad Astra 3D view"></canvas>
+    </main>
+
+    <div id="loading" role="status">
+      <img src="/icon.png" alt="" width="96" height="96" />
+      <h1>Ad Astra</h1>
+      <p id="loading-text">Downloading…</p>
+      <progress id="loading-bar" max="1" value="0"></progress>
+    </div>
+
+    <div id="problem" hidden role="alert">
+      <h1>Ad Astra can't start here</h1>
+      <p id="problem-text"></p>
+      <p>The desktop app works on Windows, macOS and Linux:
+        <a href="https://github.com/PyMite6941/ad-astra/releases/latest" rel="noopener">downloads</a>.</p>
+    </div>
+
+    <button id="files-button" type="button" title="Download your exports or import a file">Files</button>
+    <dialog id="files">
+      <form method="dialog" class="files-head">
+        <h2>Your files in this browser</h2>
+        <button value="close" aria-label="Close">✕</button>
+      </form>
+      <p class="hint">
+        Designs, materials and settings are saved in this browser only. To move work to another device,
+        export it in the app (Export / import, F6), download it here, and import it there.
+      </p>
+      <h3>Exports</h3>
+      <ul id="export-list"></ul>
+      <label class="upload">
+        Import a file (<code>.astra.json</code> bundle or a design <code>.json</code>)
+        <input id="upload" type="file" accept=".json,application/json" />
+      </label>
+      <p id="files-msg" class="hint"></p>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

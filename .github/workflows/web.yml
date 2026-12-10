@@ -1,0 +1,64 @@
+# Builds the browser version (webpage/dist) on every push that touches it.
+# The result is an artifact named "webpage"; deploying it to Vercel happens
+# separately with the Vercel CLI (see docs/development.md), so no Vercel token
+# is stored in this public repository.
+name: Web build
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "webpage/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/build-web.sh"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: target
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust for the web
+        run: rustup target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+
+      - name: wasm-bindgen (same version as Cargo.lock) and wasm-opt
+        run: |
+          v="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
+          echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
+          sudo apt-get update && sudo apt-get install -y binaryen
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: webpage/package-lock.json
+
+      - run: bash scripts/build-web.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webpage
+          path: webpage/dist
+          if-no-files-found: error

@@ -187,6 +187,11 @@ pub fn run() {
             name: Some("ad-astra".into()),
             resolution: (1600, 900).into(),
             present_mode: PresentMode::AutoVsync,
+            // Web: draw into the page's <canvas id="bevy"> and follow its size, and
+            // keep keys like F6, Tab and Backspace for the app instead of the browser.
+            canvas: Some("#bevy".into()),
+            fit_canvas_to_parent: true,
+            prevent_default_event_handling: true,
             ..default()
         }),
         ..default()
@@ -209,10 +214,10 @@ pub fn run() {
     .add_systems(
         Update,
         (
-            space::update_bodies,
-            space::sync_objects,
-            space::update_lights,
-            space::draw_orbits,
+            // update_bodies first: it sets this frame's view origin (the body or the
+            // followed craft). Anything reading DisplayCache before it would place
+            // objects at the previous frame's origin — hundreds of km off at 1000× warp.
+            (space::update_bodies, (space::sync_objects, space::update_lights, space::draw_orbits)).chain(),
             parts::sync_part_scene,
             settings::capture_rebind,
             settings::camera_controls,
@@ -223,7 +228,7 @@ pub fn run() {
             .after(step_simulation),
     )
     .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::ui_root, ui::nav_window, ui::settings_window, diagram::diagram_window, transfer::materials_window, transfer::transfer_window, space::draw_labels).chain());
-    if shot.is_none() {
+    if shot.is_none() && !cfg!(target_arch = "wasm32") {
         app.add_systems(Update, icon::fit_small_screen);
     }
     if let Some(cfg) = shot {
@@ -344,6 +349,10 @@ pub fn project_dir() -> &'static std::path::Path {
 pub fn data_dir() -> &'static std::path::Path {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
+        // Browser: these are localStorage keys (see ad_astra::files).
+        if cfg!(target_arch = "wasm32") {
+            return std::path::PathBuf::from("/ad-astra");
+        }
         // Explicit override: a portable copy on a USB stick, or two "devices" on one machine.
         if let Some(dir) = std::env::var_os("AD_ASTRA_DATA_DIR").filter(|d| !d.is_empty()) {
             return std::path::PathBuf::from(dir);

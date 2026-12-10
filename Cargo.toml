@@ -26,13 +26,28 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers read back bit-identical, so an exported simulation
 # continues exactly where it left off on another device.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# std::time::Instant on desktops; a browser-safe clock on the web.
+web-time = "1"
 # Only for winit's Icon type (window / taskbar icon); same version Bevy uses.
 winit = { version = "0.30", default-features = false }
+
+# Web build: browser localStorage for designs, settings and exports (src/files.rs).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Storage"] }
 
 # Embeds packaging/windows/ad-astra.ico in ad-astra.exe (Explorer, Start menu,
 # pinned taskbar button). See build.rs.
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+# Web build (scripts/build-web.sh): small and fast to download.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
 
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]
