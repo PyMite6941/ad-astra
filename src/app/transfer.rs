@@ -431,15 +431,22 @@ fn save_imported_design(mut d: Design) -> Result<(Design, PathBuf), String> {
 }
 
 fn open_in_file_manager(p: &Path) {
-    let _ = std::fs::create_dir_all(p);
-    #[cfg(target_os = "windows")]
-    let cmd = "explorer";
-    #[cfg(target_os = "macos")]
-    let cmd = "open";
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let cmd = "xdg-open";
-    let _ = std::process::Command::new(cmd).arg(p).spawn();
+    // A browser has no folders to open (the button is hidden there).
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = std::fs::create_dir_all(p);
+        #[cfg(target_os = "windows")]
+        let cmd = "explorer";
+        #[cfg(target_os = "macos")]
+        let cmd = "open";
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let cmd = "xdg-open";
+        let _ = std::process::Command::new(cmd).arg(p).spawn();
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = p;
 }
+
 
 #[allow(clippy::too_many_arguments)]
 pub fn transfer_window(
