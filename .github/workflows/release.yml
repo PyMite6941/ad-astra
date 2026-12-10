@@ -7,6 +7,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # Branch pushes only when the paths below change (tag pushes ignore paths).
+    branches: ["**"]
     paths:
       - "packaging/**"
       - "build.rs"
