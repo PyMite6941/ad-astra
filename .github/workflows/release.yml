@@ -1,11 +1,16 @@
 # Builds the Windows, macOS and Linux downloads.
 #   push a tag like v0.1.0   → build all three, then publish a GitHub release
 #   "Run workflow" button    → build all three as artifacts, publish nothing
+#   a push that changes packaging → same: a check that the downloads still build
 name: Release
 
 on:
   push:
     tags: ["v*"]
+    paths:
+      - "packaging/**"
+      - "build.rs"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
