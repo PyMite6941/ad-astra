@@ -1,0 +1,19 @@
+name: physics tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  astra-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the physics checks (no Bevy build needed)
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable test -p astra-core --locked
+      - name: Run the examples
+        run: |
+          cargo +stable run -p astra-core --example moonbase --locked
+          cargo +stable run -p astra-core --example liftoff --locked

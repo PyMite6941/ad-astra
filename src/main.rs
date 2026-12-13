@@ -1,3 +1,4 @@
+mod physics;
 mod setup_data;
 
 use avian3d::prelude::*;
@@ -29,11 +30,16 @@ fn main() {
                 ..default()
             }),
             PhysicsPlugins::default(),
+            physics::MoonScenePlugin,
         ))
-        .add_systems(Startup, (setup_camera, test))
+        .add_systems(Startup, (setup_camera, print_moon_facts))
         .run();
 }
 
-fn test() {
-    println!("Hello World!");
+/// Prints a few numbers from astra-core so you can see the two crates are connected.
+fn print_moon_facts() {
+    use astra_core::{body::CelestialBody, constants::EARTH_MOON_DISTANCE, orbit};
+    let moon = CelestialBody::moon();
+    println!("Moon surface gravity: {:.3} m/s^2", moon.surface_gravity());
+    println!("Radio delay to Earth: {:.2} s each way", orbit::light_time_s(EARTH_MOON_DISTANCE));
 }
