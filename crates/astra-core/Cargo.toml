@@ -1,0 +1,9 @@
+[package]
+name = "astra-core"
+version = "0.1.0"
+edition = "2024"
+description = "ad-astra physics with no graphics: vectors, gravity, rockets, orbits and the moon base model"
+
+# No dependencies on purpose. `cargo test -p astra-core` builds in a few
+# seconds because it never has to compile Bevy.
+[dependencies]
