@@ -98,6 +98,7 @@ name = "ad-astra"
 version = "0.1.0"
 dependencies = [
  "astra-core",
+ "astra-models",
  "avian3d",
  "bevy",
  "bevy_egui",
@@ -346,6 +347,13 @@ dependencies = [
 [[package]]
 name = "astra-core"
 version = "0.1.0"
+
+[[package]]
+name = "astra-models"
+version = "0.1.0"
+dependencies = [
+ "astra-core",
+]
 
 [[package]]
 name = "async-broadcast"

@@ -42,8 +42,9 @@
     <span class="badge">Bevy 0.20</span>
     <span class="badge">avian3d</span>
     <span class="badge">astra-core: 28 checks</span>
+    <span class="badge">astra-models: 24 checks</span>
     <h2>What it is</h2>
-    <p>The physics lives in <code>crates/astra-core</code>: vectors, Earth and Moon gravity (with Earth's J2 bulge), air drag, rockets with fuel that burns down, two integrators (semi-implicit Euler and RK4), orbit formulas, and an hour-by-hour model of a lunar south pole base. The Bevy app in <code>src/</code> shows a 3D test scene with lunar gravity taken from <code>astra-core</code>.</p>
+    <p>The physics lives in <code>crates/astra-core</code>: vectors, Earth and Moon gravity (with Earth's J2 bulge), air drag, rockets with fuel that burns down, two integrators (semi-implicit Euler and RK4), orbit formulas, and an hour-by-hour model of a lunar south pole base. <code>crates/astra-models</code> turns the moon base design numbers into 3D models (habitat, regolith cover, greenhouse racks, solar tower, fuel cell tanks, radiators and more), checks that each part works, and writes <code>.glb</code> and <code>.obj</code> files, preview pictures and a spec sheet. The Bevy app in <code>src/</code> shows that base under lunar gravity.</p>
   </div>
 
   <div class="section">
@@ -52,7 +53,9 @@
 cargo test -p astra-core --test rocket_checks  # only the rocket and orbit checks
 cargo run -p astra-core --example moonbase     # moon base power scenarios
 cargo run -p astra-core --example liftoff      # lunar liftoff, RK4 vs Euler drift
-cargo run                                      # the 3D app (Rust 1.97.1+)</code></pre>
+cargo run -p astra-models -- designs/default.txt  # 3D models + spec sheet in models/
+cargo test -p astra-models                     # the model checks
+cargo run                                      # the 3D app (Rust 1.97.1+), R reloads the design</code></pre>
     <p>The same tests run on GitHub for every push and pull request (<code>.github/workflows/test.yml</code>).</p>
   </div>
 
@@ -66,7 +69,9 @@ cargo run                                      # the 3D app (Rust 1.97.1+)</code
       <tr><td><code>crates/astra-core/src/orbit.rs</code></td><td>Circular speed, Hohmann transfer, phase angle, radio delay, J2 node drift</td></tr>
       <tr><td><code>crates/astra-core/src/base.rs</code></td><td>Moon base: solar tower, loads, regenerative fuel cell with real hydrogen and oxygen</td></tr>
       <tr><td><code>crates/astra-core/tests/</code></td><td>Checks against answers worked out on paper</td></tr>
-      <tr><td><code>src/main.rs</code>, <code>src/physics.rs</code></td><td>The Bevy app and its lunar-gravity test scene</td></tr>
+      <tr><td><code>crates/astra-models/</code></td><td>Parametric 3D models of the base, their checks, and the file writers</td></tr>
+      <tr><td><code>designs/default.txt</code></td><td>The base design as plain text, with a source for every number</td></tr>
+      <tr><td><code>src/main.rs</code>, <code>src/base_scene.rs</code>, <code>src/physics.rs</code></td><td>The Bevy app: orbit camera, the base from astra-models, lunar gravity</td></tr>
       <tr><td><code>src/setup_data.rs</code>, <code>src/glb_loader.rs</code></td><td>Work in progress, not wired in yet</td></tr>
     </table>
   </div>
@@ -81,6 +86,8 @@ cargo run                                      # the 3D app (Rust 1.97.1+)</code
       <li>Earth to Moon: about 3.1 km/s, about 5 days, 114&deg; phase angle, 1.28 s radio delay.</li>
       <li>The moon base matches the team spreadsheet: 17.27 kg of hydrogen covers the site's longest darkness (108 h), the fuel cell system is about 463 kg, and refilling takes about 4 sunlit days.</li>
       <li>The fuel cell loop never gains or loses mass, and water splitting follows the chemistry.</li>
+      <li>Every 3D part is a closed solid, the habitat mesh holds its 166.7 m&sup3;, the cover holds the sheet's 56.7 m&sup3;, and the tank meshes hold its 2.61 m&sup3; of gas.</li>
+      <li>A design that can't work (too much greenhouse for the floor, tanks too wide, a mast too short) fails its check.</li>
     </ul>
   </div>
 

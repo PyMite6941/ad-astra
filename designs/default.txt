@@ -1,0 +1,76 @@
+# Moon base design settings
+#
+# Change any number here, then run:
+#   cargo run -p astra-models -- designs/default.txt
+# Every part is resized from these numbers, re-checked, and written to models/.
+#
+# One setting per line: name = value. Anything after # is a comment.
+# Underscores in numbers are fine (85_000). A misspelled name is an error.
+#
+# "Sheet" means the team spreadsheet "Lunar South Pole Base - Engineering &
+# Logistics Calculator". ASSUMPTION means nobody has decided it yet: please
+# replace it with the team's number and say where it came from.
+#
+# Tip: copy this file (for example designs/bigger_hab.txt) to try an idea
+# without losing the team's design. tests/model_checks.rs checks that this
+# file stays equal to the built-in defaults.
+
+# ---- crew and habitat ----
+crew = 4                              # sheet 01, A01
+habitable_volume_per_crew_m3 = 25     # NASA TP-2015-218564 (net habitable volume)
+habitable_fraction = 0.6              # ASSUMPTION: share of the inside left free of equipment
+habitat_diameter_m = 6                # ASSUMPTION: outside diameter of the inflatable
+berm_mass_kg = 85_000                 # sheet 02: regolith piled on for radiation shielding
+regolith_density_kg_m3 = 1499.1       # sheet 02: 85,000 kg in 56.7 m3
+airlock_diameter_m = 2                # ASSUMPTION
+airlock_length_m = 3                  # ASSUMPTION: the chamber, not counting the tunnel through the cover
+
+# ---- power ----
+solar_w = 15_000                      # sheet 01, A18
+mast_count = 2                        # sheet 01, A18: dual masts
+mast_height_m = 20                    # sheet 01, A18
+solar_constant_w_m2 = 1361            # sunlight above any atmosphere
+cell_efficiency = 0.30                # ASSUMPTION: triple-junction space cells
+cell_packing = 0.90                   # ASSUMPTION: share of the blanket covered by cells
+blanket_width_m = 2                   # ASSUMPTION
+blanket_ground_clearance_m = 5        # ASSUMPTION: keeps the blanket above kicked-up dust
+tower_distance_m = 60                 # ASSUMPTION: habitat to solar tower
+tether_length_m = 2000                # sheet 02: TYMPO power cable length
+
+# ---- fuel cell tanks ----
+h2_kg = 17.27                         # sheet 07 (fixed): 108 h of darkness at 65% efficiency
+o2_kg = 137.05                        # 7.94 kg of O2 for each kg of H2 (water's formula)
+h2_density_kg_m3 = 9.5                # H2 at 12.4 MPa and room temperature
+o2_density_kg_m3 = 173                # O2 at 12.4 MPa and room temperature
+tank_pressure_pa = 12_400_000         # sheet 07: 12.4 MPa
+tank_burst_factor = 1.5               # ASSUMPTION: check the NASA pressure vessel standard you cite
+tank_wall_stress_pa = 1_000_000_000   # ASSUMPTION: allowed stress in the carbon fibre wrap
+tank_wall_density_kg_m3 = 1550        # ASSUMPTION: carbon fibre composite
+tank_diameter_m = 0.6                 # ASSUMPTION: inside diameter of each tank
+h2_tank_count = 4                     # ASSUMPTION
+o2_tank_count = 2                     # ASSUMPTION
+
+# ---- heat ----
+heat_load_w = 8145                    # sheet 03: continuous average load (power ends up as heat)
+radiator_flux_w_m2 = 350              # sheet 01, A08
+radiator_height_m = 2                 # ASSUMPTION
+radiator_panel_count = 2              # ASSUMPTION
+
+# ---- greenhouse ----
+grow_area_m2 = 18                     # sheet 06
+tray_length_m = 2                     # ASSUMPTION
+tray_width_m = 0.6                    # ASSUMPTION
+tiers_per_rack = 4                    # ASSUMPTION
+tier_spacing_m = 0.5                  # ASSUMPTION
+
+# ---- equipment boxes, from sheet 02 volumes (m3) ----
+battery_volume_m3 = 2.8
+eclss_volume_m3 = 3.2
+isru_volume_m3 = 3.2
+flywheel_volume_m3 = 0.6
+
+# ---- other ----
+dish_diameter_m = 1                   # ASSUMPTION
+lander_distance_m = 1000              # ASSUMPTION: far enough that exhaust doesn't blast regolith at the base
+lander_diameter_m = 9                 # sheet 11: Starship HLS
+lander_height_m = 50                  # sheet 11: 50 to 52 m
