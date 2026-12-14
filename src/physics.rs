@@ -1,5 +1,6 @@
-//! The 3D test scene: a base module on the ground and a capsule that falls
-//! onto it under lunar gravity.
+//! Lunar gravity, sunlight, and a capsule dropped onto the habitat's
+//! regolith cover. The base itself (and the ground it lands on) comes from
+//! base_scene.rs.
 
 use astra_core::body::CelestialBody;
 use avian3d::prelude::*;
@@ -25,25 +26,19 @@ fn setup_physics(
     // Sunlight. At the south pole the Sun stays low, so the light comes in
     // almost sideways (about 1.5 degrees above the horizon).
     commands.spawn((
-        DirectionalLight { illuminance: 10_000.0, ..default() },
+        DirectionalLight { illuminance: 10_000.0, shadow_maps_enabled: true, ..default() },
         Transform::from_xyz(-50.0, 1.3, -10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Static base module
-    commands.spawn((
-        RigidBody::Static,
-        Collider::cuboid(4.0, 2.0, 4.0),
-        Mesh3d(meshes.add(Cuboid::new(4.0, 2.0, 4.0))),
-        MeshMaterial3d(materials.add(Color::srgb_u8(124, 144, 255))),
-    ));
-
-    // Dynamic capsule dropped from 5 m. Under lunar gravity it takes about
-    // 2.5 s to land (t = sqrt(2h/g)) instead of 1 s on Earth.
+    // A capsule dropped from 12 m, a little off the top of the dome (which
+    // is about 7.3 m high with its cover), so it lands and rolls off. Under
+    // lunar gravity the 4.7 m fall takes about 2.4 s (t = sqrt(2h/g)),
+    // instead of about 1 s on Earth.
     commands.spawn((
         RigidBody::Dynamic,
         Collider::capsule(0.5, 2.0),
         Mesh3d(meshes.add(Capsule3d::new(0.5, 2.0))),
-        MeshMaterial3d(materials.add(Color::srgb_u8(230, 230, 230))),
-        Transform::from_xyz(0.0, 5.0, 0.0),
+        MeshMaterial3d(materials.add(Color::srgb_u8(230, 120, 60))),
+        Transform::from_xyz(0.6, 12.0, 0.3),
     ));
 }

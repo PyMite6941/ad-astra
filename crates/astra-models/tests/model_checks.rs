@@ -1,0 +1,189 @@
+//! Checks that the models really match the numbers they were built from.
+//!
+//! Run them with:  cargo test -p astra-models
+//!
+//! These are the "quick component tests" for the 3D side: if someone changes
+//! a formula or a shape, a test here fails and says which number is off.
+
+use astra_models::mesh::{Mesh, SEGMENTS};
+use astra_models::parts::round_mesh_factor;
+use astra_models::{build_base, export, BaseDesign, Part};
+
+/// Relative difference between two numbers.
+fn rel(a: f64, b: f64) -> f64 {
+    (a - b).abs() / b.abs().max(1e-12)
+}
+
+/// All the meshes of one part, joined, with the part's pieces whose name
+/// starts with `prefix`.
+fn pieces(p: &Part, prefix: &str) -> Vec<Mesh> {
+    p.pieces.iter().filter(|x| x.name.starts_with(prefix)).map(|x| x.mesh.clone()).collect()
+}
+
+fn volume_of(meshes: &[Mesh]) -> f64 {
+    meshes.iter().map(|m| m.volume()).sum()
+}
+
+#[test]
+fn every_piece_is_a_closed_solid() {
+    // A closed (watertight) mesh with outward faces has a positive volume.
+    // 3D printers and physics engines both need this.
+    let base = build_base(&BaseDesign::default());
+    for p in &base.parts {
+        for piece in &p.pieces {
+            assert!(piece.mesh.is_watertight(), "{} / {} has a hole", p.name, piece.name);
+            assert!(piece.mesh.volume() > 0.0, "{} / {} is inside out", p.name, piece.name);
+        }
+    }
+}
+
+#[test]
+fn the_default_design_passes_every_check() {
+    let base = build_base(&BaseDesign::default());
+    let failed: Vec<String> = base
+        .all_checks()
+        .iter()
+        .filter(|(_, c)| !c.ok)
+        .map(|(part, c)| format!("{part}: {} ({})", c.label, c.detail))
+        .collect();
+    assert!(failed.is_empty(), "failed checks:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn habitat_mesh_holds_the_pressurised_volume() {
+    let d = BaseDesign::default();
+    let base = build_base(&d);
+    let hab = base.part("habitat").unwrap();
+    let want = hab.spec_value("Pressurised volume").unwrap();
+    // 4 crew x 25 m3 / 0.6 = 166.7 m3
+    assert!(rel(want, 4.0 * 25.0 / 0.6) < 1e-9);
+    let got = volume_of(&pieces(hab, "shell"));
+    // The mesh is made of flat faces, so it is a little smaller than the
+    // round shape. Allow for that, then demand 1%.
+    assert!(rel(got / round_mesh_factor(), want) < 0.01, "mesh {got:.2} m3 vs {want:.2} m3");
+}
+
+#[test]
+fn regolith_cover_holds_the_sheet_volume() {
+    // Sheet 02: 85,000 kg of regolith in 56.7 m3.
+    let base = build_base(&BaseDesign::default());
+    let cover = volume_of(&pieces(base.part("regolith_cover").unwrap(), "cover"));
+    let hab = volume_of(&pieces(base.part("habitat").unwrap(), "shell"));
+    let between = (cover - hab) / round_mesh_factor();
+    assert!(rel(between, 56.7) < 0.015, "cover holds {between:.2} m3");
+}
+
+#[test]
+fn tank_meshes_hold_the_gas() {
+    // With no wall (burst factor 0) the tank's outside is its inside, so the
+    // mesh volume must equal the gas volume from the sheet's densities.
+    let d = BaseDesign { tank_burst_factor: 0.0, ..BaseDesign::default() };
+    let base = build_base(&d);
+    let tanks = base.part("fuel_cell_tanks").unwrap();
+    let f = round_mesh_factor();
+    let h2 = volume_of(&pieces(tanks, "H2 tank")) / f;
+    let o2 = volume_of(&pieces(tanks, "O2 tank")) / f;
+    assert!(rel(h2, d.h2_kg / d.h2_density_kg_m3) < 0.015, "H2 {h2:.3}");
+    assert!(rel(o2, d.o2_kg / d.o2_density_kg_m3) < 0.015, "O2 {o2:.3}");
+    assert!(rel(h2 + o2, 2.61) < 0.02, "total {:.3} vs sheet 2.61 m3", h2 + o2);
+}
+
+#[test]
+fn solar_blankets_have_the_area_the_power_needs() {
+    let d = BaseDesign::default();
+    let base = build_base(&d);
+    let tower = base.part("solar_tower").unwrap();
+    let want = d.solar_w / (d.solar_constant_w_m2 * d.cell_efficiency * d.cell_packing);
+    // Each blanket is a thin box: its face is height x width. Read it from
+    // the mesh's bounding box.
+    let face: f64 = pieces(tower, "solar blanket")
+        .iter()
+        .map(|m| {
+            let (lo, hi) = m.bounds();
+            (hi[1] - lo[1]) * (hi[2] - lo[2])
+        })
+        .sum();
+    assert!(rel(face, want) < 1e-6, "blankets {face:.2} m2 vs {want:.2} m2");
+}
+
+#[test]
+fn radiators_have_the_area_the_heat_needs() {
+    let d = BaseDesign::default();
+    let base = build_base(&d);
+    let face: f64 = pieces(base.part("radiators").unwrap(), "panel")
+        .iter()
+        .map(|m| {
+            let (lo, hi) = m.bounds();
+            (hi[1] - lo[1]) * (hi[2] - lo[2])
+        })
+        .sum();
+    let want = d.heat_load_w / d.radiator_flux_w_m2;
+    assert!(rel(face, want) < 1e-6, "radiators {face:.2} m2 vs {want:.2} m2");
+}
+
+#[test]
+fn greenhouse_builds_at_least_the_growing_area() {
+    let d = BaseDesign::default();
+    let base = build_base(&d);
+    let trays = pieces(base.part("greenhouse").unwrap(), "plants").len() as f64;
+    assert!(trays * d.tray_length_m * d.tray_width_m >= d.grow_area_m2, "{trays} trays");
+}
+
+/// Builds a design with one change and returns the labels of failed checks.
+fn failures(d: BaseDesign) -> Vec<String> {
+    build_base(&d).all_checks().iter().filter(|(_, c)| !c.ok).map(|(_, c)| c.label.clone()).collect()
+}
+
+#[test]
+fn a_bad_design_is_caught() {
+    // Too much greenhouse for one floor.
+    let f = failures(BaseDesign { grow_area_m2: 40.0, ..BaseDesign::default() });
+    assert!(f.iter().any(|l| l.contains("Racks fit")), "{f:?}");
+
+    // Tanks so wide the gas fits in the round ends alone.
+    let f = failures(BaseDesign { tank_diameter_m: 2.0, ..BaseDesign::default() });
+    assert!(f.iter().any(|l| l.contains("capsules")), "{f:?}");
+
+    // A mast too short for the blanket plus the dust clearance.
+    let f = failures(BaseDesign { mast_height_m: 12.0, ..BaseDesign::default() });
+    assert!(f.iter().any(|l| l.contains("Blanket fits")), "{f:?}");
+}
+
+#[test]
+fn glb_file_is_well_formed() {
+    let base = build_base(&BaseDesign::default());
+    let all: Vec<&Part> = base.parts.iter().collect();
+    let glb = export::to_glb(&all);
+    assert_eq!(&glb[0..4], b"glTF");
+    assert_eq!(u32::from_le_bytes(glb[4..8].try_into().unwrap()), 2);
+    assert_eq!(u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize, glb.len());
+    assert_eq!(glb.len() % 4, 0);
+}
+
+#[test]
+fn obj_file_has_every_vertex() {
+    let base = build_base(&BaseDesign::default());
+    let all: Vec<&Part> = base.parts.iter().collect();
+    let (obj, mtl) = export::to_obj(&all, "base.mtl");
+    let want: usize = base.parts.iter().flat_map(|p| &p.pieces).map(|p| p.mesh.positions.len()).sum();
+    assert_eq!(obj.lines().filter(|l| l.starts_with("v ")).count(), want);
+    assert!(mtl.contains("newmtl"));
+}
+
+#[test]
+fn shipped_design_file_matches_the_defaults() {
+    // designs/default.txt is what teammates edit. It must start out equal to
+    // the built-in defaults, so the two can't drift apart unnoticed.
+    let text = include_str!("../../../designs/default.txt");
+    let file = BaseDesign::from_text(text).expect("designs/default.txt should parse");
+    let def = BaseDesign::default();
+    for ((name, a), (_, b)) in file.values().into_iter().zip(def.values()) {
+        assert!(rel(a, b) < 1e-3, "{name}: file says {a}, default is {b}");
+    }
+}
+
+#[test]
+fn mesh_detail_is_what_the_tolerances_assume() {
+    // The 1% tolerances above assume 48 sides on round shapes.
+    assert_eq!(SEGMENTS, 48);
+}

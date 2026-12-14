@@ -123,3 +123,41 @@ fn earth_to_moon_numbers_are_textbook() {
     // Radio delay to the Moon is about 1.28 s each way.
     assert!((orbit::light_time_s(r2) - 1.282).abs() < 0.001);
 }
+
+#[test]
+fn j2_swings_the_orbit_at_the_rate_the_formula_predicts() {
+    // ISS-like orbit: 400 km up, tilted 51.6 degrees, starting at the node (+x).
+    // With J2 on, the node should drift west about 5 degrees a day. This checks
+    // that the J2 force in body.rs (with the equatorial reference radius) and
+    // the RK4 stepper agree with the textbook formula in orbit.rs.
+    use astra_core::constants::{EARTH_EQUATORIAL_RADIUS, EARTH_J2};
+    let specs = lander();
+    let body = CelestialBody::earth();
+    let a = EARTH_EQUATORIAL_RADIUS + 400_000.0;
+    let incl = 51.6_f64.to_radians();
+    let v = orbit::circular_speed(body.mu, a);
+    let mut s = CraftState {
+        pos: Vec3::new(a, 0.0, 0.0), vel: Vec3::new(0.0, v * incl.cos(), v * incl.sin()),
+        fuel_kg: 0.0, time_s: 0.0, landed: false, last_impact_speed: 0.0,
+    };
+    let forces = ForceToggles { gravity: true, thrust: false, drag: false, j2: true };
+    let off = Controls { throttle: 0.0, pitch_deg: 0.0 };
+    let dt = 10.0;
+    // Read the node each time the craft crosses the equator going north, so
+    // every reading is taken at the same point in the orbit. That cancels the
+    // small wobble J2 adds within each orbit.
+    let mut last = (0.0, 0.0);
+    while s.time_s < 86_400.0 {
+        let z_before = s.pos.z;
+        advance(&Rk4, &mut s, &specs, &body, off, forces, dt);
+        if z_before < 0.0 && s.pos.z >= 0.0 {
+            last = (s.time_s, orbit::node_longitude_rad(s.pos, s.vel));
+        }
+    }
+    let (t, node) = last;
+    let predicted = orbit::j2_nodal_rate_rad_s(body.mu, EARTH_J2, EARTH_EQUATORIAL_RADIUS, a, 0.0, incl) * t;
+    assert!(predicted < 0.0);
+    let err = (node - predicted).abs() / predicted.abs();
+    assert!(err < 0.03, "node moved {:.3} deg, formula says {:.3} deg", node.to_degrees(), predicted.to_degrees());
+    assert!(!s.landed);
+}

@@ -12,7 +12,11 @@ pub const SPEED_OF_LIGHT: f64 = 299_792_458.0;
 pub const EARTH_MU: f64 = 3.986_004_418e14;
 /// Earth's mean radius in m.
 pub const EARTH_RADIUS: f64 = 6_371_000.0;
-/// Earth's J2 oblateness term (unitless, EGM2008).
+/// Earth's equatorial radius in m (WGS 84). J2 is defined with this radius,
+/// not the mean one, so the J2 formula must use it.
+pub const EARTH_EQUATORIAL_RADIUS: f64 = 6_378_137.0;
+/// Earth's J2 oblateness term (unitless, EGM2008, referenced to
+/// EARTH_EQUATORIAL_RADIUS).
 pub const EARTH_J2: f64 = 1.082_63e-3;
 /// Earth's rotation rate in rad/s (sidereal day).
 pub const EARTH_ROTATION: f64 = 7.292_115_9e-5;
