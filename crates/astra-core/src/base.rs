@@ -10,7 +10,9 @@
 //! and a test checks that.
 //!
 //! Default numbers come from the team spreadsheet "Lunar South Pole Base —
-//! Engineering & Logistics Calculator" (tabs 01, 03, 05 and 07).
+//! Engineering & Logistics Calculator" (tabs 01, 03, 05 and 07), after the
+//! December 2026 fixes: the fuel cell is sized for the site's longest
+//! darkness (108 h), and the water makeup counts every loss, not only urine.
 
 use crate::constants::*;
 
@@ -39,6 +41,9 @@ pub struct BaseSpecs {
     pub h2_tank_kg: f64,
     /// Water lost each day making breathing oxygen (kg/day). Tab 05: 1.836.
     pub o2_makeup_water_kg_day: f64,
+    /// Water lost each day from the crew loop and plant transpiration that
+    /// recycling does not get back (kg/day). Tab 05: 0.76 + 2.01 = 2.77.
+    pub other_water_loss_kg_day: f64,
     /// Solar output lost to dust each day (fraction, for example 0.0005).
     /// Default 0 until the team finds a source for a number.
     pub dust_loss_per_day: f64,
@@ -47,10 +52,21 @@ pub struct BaseSpecs {
 impl BaseSpecs {
     /// The design as the spreadsheet has it today.
     ///
-    /// The tank holds 3.84 kg of H2: enough for the sheet's 83,160 Wh of
-    /// darkness at 65% fuel cell efficiency (83,160 / (33,330 * 0.65)).
-    /// Tab 07 says 7.7 kg because it divides by the efficiency twice.
+    /// The tank holds 17.27 kg of H2: enough to keep the 3,465 W of
+    /// life-safety loads running through the site's longest darkness, 108 h
+    /// (tab 07: 374,220 Wh / (33,330 Wh/kg * 0.65)).
     pub fn spreadsheet_design() -> Self {
+        let critical_w = 83_160.0 / 24.0;
+        let dark_h = 108.0;
+        Self {
+            h2_tank_kg: critical_w * dark_h / (H2_LHV_WH_PER_KG * 0.65),
+            ..Self::sized_for_24h_dark()
+        }
+    }
+
+    /// The older design that only covered 24 h of dark (3.84 kg of H2).
+    /// Kept so you can see why it fails a 4.5-day eclipse.
+    pub fn sized_for_24h_dark() -> Self {
         Self {
             solar_w: 15_000.0,
             day_load_w: 173_880.0 / 24.0,
@@ -62,6 +78,7 @@ impl BaseSpecs {
             fuel_cell_max_w: f64::INFINITY,
             h2_tank_kg: 83_160.0 / (H2_LHV_WH_PER_KG * 0.65),
             o2_makeup_water_kg_day: 1.836,
+            other_water_loss_kg_day: 0.76 + 2.01,
             dust_loss_per_day: 0.0,
         }
     }
@@ -69,6 +86,42 @@ impl BaseSpecs {
     /// Electricity a full tank gives back (Wh).
     pub fn rfc_capacity_wh(&self) -> f64 {
         self.h2_tank_kg * H2_LHV_WH_PER_KG * self.fuel_cell_eff
+    }
+
+    /// Share of stored electricity you get back after a full trip through
+    /// the electrolyzer and fuel cell (about 50%).
+    pub fn round_trip_eff(&self) -> f64 {
+        self.electrolyzer_eff * self.fuel_cell_eff
+    }
+
+    /// Electricity needed to refill an empty tank (Wh). Tab 07 row 4.
+    pub fn refill_wh(&self) -> f64 {
+        self.rfc_capacity_wh() / self.round_trip_eff()
+    }
+
+    /// Sunlit days needed to refill an empty tank from the spare solar power
+    /// (tab 03 section 3). Leaves out the bike and the electrolyzer limit,
+    /// like the sheet does; `run` includes both.
+    pub fn refill_sunlit_days(&self) -> f64 {
+        let spare_wh_per_day = (self.solar_w - self.day_load_w) * 24.0;
+        if spare_wh_per_day <= 0.0 { f64::INFINITY } else { self.refill_wh() / spare_wh_per_day }
+    }
+
+    /// Average energy check over a whole lunar cycle (tab 03 section 3).
+    /// `sunlit_fraction` is the share of hours in sun (tab 01: 0.86).
+    /// Returns (supply, demand) in Wh per day. Dark hours cost extra
+    /// because that energy goes through the RFC at about 50%.
+    pub fn average_daily_balance(&self, sunlit_fraction: f64) -> (f64, f64) {
+        let supply = self.solar_w * 24.0 * sunlit_fraction;
+        let demand = self.day_load_w * 24.0 * sunlit_fraction
+            + self.critical_load_w * 24.0 * (1.0 - sunlit_fraction) / self.round_trip_eff();
+        (supply, demand)
+    }
+
+    /// All water the base loses per day and must get from Earth or ISRU
+    /// (kg/day). Tab 05: 4.61.
+    pub fn water_makeup_kg_day(&self) -> f64 {
+        self.o2_makeup_water_kg_day + self.other_water_loss_kg_day
     }
 }
 
@@ -225,7 +278,7 @@ pub fn step(s: &mut BaseState, specs: &BaseSpecs, sun: &dyn SunSchedule, parts: 
         }
     }
     s.h2_min_kg = s.h2_min_kg.min(s.h2_kg);
-    s.water_kg -= specs.o2_makeup_water_kg_day / 24.0 * dt_h;
+    s.water_kg -= specs.water_makeup_kg_day() / 24.0 * dt_h;
     s.hour += dt_h;
 }
 
@@ -257,9 +310,21 @@ pub fn smallest_h2_tank_kg(base: &BaseSpecs, sun: &dyn SunSchedule, parts: &[&dy
     hi
 }
 
-/// Rough RFC mass using tab 07's own rules: O2 = 8 x H2 (stoichiometric),
-/// tanks = 1.45 x gas, plus 85 kg of stacks and plumbing.
+/// Rough RFC mass using tab 07's own rules: O2 from the chemistry
+/// (7.94 x H2), tanks = 1.45 x gas, plus 85 kg of stacks and plumbing.
 pub fn rfc_mass_kg(h2_kg: f64) -> f64 {
-    let gas = h2_kg + 8.0 * h2_kg;
+    let gas = h2_kg * (1.0 + o2_per_kg_h2());
     gas + 1.45 * gas + 85.0
+}
+
+/// Gas density at the tank pressure, 12.4 MPa and 20 C, in kg/m^3.
+/// From the NIST reference equations of state (via CoolProp). Tab 01: A25, A26.
+/// Real gases matter here: the ideal gas law would give 10.3 kg/m^3 for H2.
+pub const H2_DENSITY_STORAGE: f64 = 9.5;
+pub const O2_DENSITY_STORAGE: f64 = 173.0;
+
+/// Space the H2 and O2 gas fills inside the tanks (m^3). The packed size
+/// with tank walls is bigger. Tab 07 row 13.
+pub fn rfc_gas_volume_m3(h2_kg: f64) -> f64 {
+    h2_kg / H2_DENSITY_STORAGE + h2_kg * o2_per_kg_h2() / O2_DENSITY_STORAGE
 }

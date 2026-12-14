@@ -19,6 +19,10 @@ pub struct CelestialBody {
     pub rotation_rad_s: f64,
     /// J2 oblateness (how squashed the planet is). 0 means a perfect sphere.
     pub j2: f64,
+    /// The radius that J2 was measured against, in m. For Earth this is the
+    /// equatorial radius (6378.137 km), not the mean radius. Using the wrong
+    /// one makes the J2 pull about 0.2% too weak.
+    pub j2_ref_radius_m: f64,
 }
 
 impl CelestialBody {
@@ -31,6 +35,7 @@ impl CelestialBody {
             scale_height_m: 8_500.0,
             rotation_rad_s: EARTH_ROTATION,
             j2: EARTH_J2,
+            j2_ref_radius_m: EARTH_EQUATORIAL_RADIUS,
         }
     }
 
@@ -46,6 +51,7 @@ impl CelestialBody {
             // than that (mascons), so a single J2 term would look more exact
             // than it really is. Left at 0 for now.
             j2: 0.0,
+            j2_ref_radius_m: MOON_RADIUS,
         }
     }
 
@@ -70,7 +76,8 @@ impl CelestialBody {
             return Vec3::ZERO;
         }
         let z2_r2 = (pos.z * pos.z) / (r * r);
-        let k = 1.5 * self.j2 * self.mu * self.radius_m * self.radius_m / r.powi(5);
+        let re = self.j2_ref_radius_m;
+        let k = 1.5 * self.j2 * self.mu * re * re / r.powi(5);
         Vec3::new(
             k * pos.x * (5.0 * z2_r2 - 1.0),
             k * pos.y * (5.0 * z2_r2 - 1.0),

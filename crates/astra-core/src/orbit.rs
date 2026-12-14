@@ -57,3 +57,53 @@ pub fn hohmann_phase_angle_deg(mu: f64, r1: f64, r2: f64) -> f64 {
 pub fn light_time_s(distance_m: f64) -> f64 {
     distance_m / SPEED_OF_LIGHT
 }
+
+/// How fast the orbit's tilt line (the "node") swings around because of the
+/// planet's bulge, in rad/s. Negative means it drifts west, which is what
+/// happens for orbits tilted less than 90 degrees.
+///
+/// dOmega/dt = -1.5 * n * J2 * (R / p)^2 * cos(i), with n = sqrt(mu / a^3)
+/// and p = a (1 - e^2). R is the radius J2 is referenced to.
+/// Source: Vallado, *Fundamentals of Astrodynamics and Applications*, eq. 9-41.
+pub fn j2_nodal_rate_rad_s(mu: f64, j2: f64, r_ref: f64, a: f64, e: f64, incl_rad: f64) -> f64 {
+    let n = (mu / a.powi(3)).sqrt();
+    let p = a * (1.0 - e * e);
+    -1.5 * n * j2 * (r_ref / p).powi(2) * incl_rad.cos()
+}
+
+/// Direction of the ascending node (radians, measured from +x toward +y),
+/// worked out from a position and velocity. Used to check the J2 drift.
+pub fn node_longitude_rad(pos: Vec3, vel: Vec3) -> f64 {
+    let h = pos.cross(vel);
+    let n = Vec3::new(0.0, 0.0, 1.0).cross(h);
+    n.y.atan2(n.x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::constants::*;
+
+    #[test]
+    fn iss_like_orbit_node_drifts_about_5_degrees_west_per_day() {
+        let a = EARTH_EQUATORIAL_RADIUS + 400_000.0;
+        let rate = j2_nodal_rate_rad_s(EARTH_MU, EARTH_J2, EARTH_EQUATORIAL_RADIUS, a, 0.0, 51.6_f64.to_radians());
+        let deg_per_day = rate.to_degrees() * 86_400.0;
+        assert!((deg_per_day + 5.0).abs() < 0.1, "got {deg_per_day}");
+    }
+
+    #[test]
+    fn polar_orbit_node_does_not_drift() {
+        let a = EARTH_EQUATORIAL_RADIUS + 800_000.0;
+        let rate = j2_nodal_rate_rad_s(EARTH_MU, EARTH_J2, EARTH_EQUATORIAL_RADIUS, a, 0.0, 90_f64.to_radians());
+        assert!(rate.abs() < 1e-15);
+    }
+
+    #[test]
+    fn node_longitude_reads_back_a_known_orbit() {
+        // Node on the +y axis: start there, moving with some +z tilt.
+        let pos = Vec3::new(0.0, 7.0e6, 0.0);
+        let vel = Vec3::new(-5_000.0, 0.0, 5_000.0);
+        assert!((node_longitude_rad(pos, vel) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+    }
+}

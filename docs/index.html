@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ad-astra — AstraSim Multi-Method Workbench</title>
+<title>ad-astra — Rust space and moon base simulator</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #05070a; color: #e8eaed; line-height: 1.5; }
@@ -34,68 +34,68 @@
 <body>
 <header>
   <h1>ad-astra</h1>
-  <p>AstraSim Multi-Method Workbench &mdash; Bevy rocket trajectory simulator comparing Euler vs RK4 solvers live.</p>
+  <p>A Rust space simulator: a Bevy 3D scene on top of <code>astra-core</code>, a small physics crate with no dependencies that tests in seconds.</p>
 </header>
 <main>
   <div class="section">
-    <span class="badge">Rust + Bevy</span>
-    <span class="badge">Rapier3D</span>
-    <span class="badge">egui</span>
-    <span class="badge badge warn">Build currently broken &mdash; see BUGS.md</span>
+    <span class="badge">Rust</span>
+    <span class="badge">Bevy 0.20</span>
+    <span class="badge">avian3d</span>
+    <span class="badge">astra-core: 28 checks</span>
     <h2>What it is</h2>
-    <p>A desktop workbench for launching a craft from Earth or the Moon and watching two numerical integrators &mdash; semi-implicit Euler and RK4 &mdash; run side-by-side on parallel tracks. A ghost craft renders the live position drift between the solvers. Force models (inverse-square gravity, atmospheric drag, engine thrust, Earth J2 oblateness) are togglable from an egui panel; throttle, pitch and time warp are slider-controlled. A <code>.glb</code> mesh importer feeds triangle count and frontal area into the aerodynamic drag model.</p>
+    <p>The physics lives in <code>crates/astra-core</code>: vectors, Earth and Moon gravity (with Earth's J2 bulge), air drag, rockets with fuel that burns down, two integrators (semi-implicit Euler and RK4), orbit formulas, and an hour-by-hour model of a lunar south pole base. The Bevy app in <code>src/</code> shows a 3D test scene with lunar gravity taken from <code>astra-core</code>.</p>
   </div>
 
   <div class="section">
     <h2>Quick start</h2>
-    <pre><code>cd portfolio/ad-astra
-cargo build      # fails today &mdash; see BUGS.md (gitignored, local only)
-cargo run        # opens the AstraSim workbench window
-cargo test       # environment.rs tests only</code></pre>
-    <p class="warn"><strong>This checkout does not build:</strong> <code>Cargo.toml</code> declares no dependencies, <code>src/main.rs</code> references a nonexistent <code>mod physics_pipeline</code> (code is in <code>src/physics-stuff.rs</code>), and the fallback <code>AeroMesh</code> literal is missing <code>collider_vertices</code>. Fix order is listed in BUGS.md; no source files were edited to work around these &mdash; they are documented there instead.</p>
+<pre><code>cargo test -p astra-core                       # every physics check, a few seconds
+cargo test -p astra-core --test rocket_checks  # only the rocket and orbit checks
+cargo run -p astra-core --example moonbase     # moon base power scenarios
+cargo run -p astra-core --example liftoff      # lunar liftoff, RK4 vs Euler drift
+cargo run                                      # the 3D app (Rust 1.97.1+)</code></pre>
+    <p>The same tests run on GitHub for every push and pull request (<code>.github/workflows/test.yml</code>).</p>
   </div>
 
   <div class="section">
     <h2>Source layout</h2>
     <table>
-      <tr><th style="width:34%">File</th><th>Purpose</th></tr>
-      <tr><td><code>src/main.rs</code></td><td>Bevy app: egui panel, Rapier3D scene, launchpad, primary craft + ghost craft visuals, fixed-step loop, time warp</td></tr>
-      <tr><td><code>src/environment.rs</code></td><td><code>CelestialBody</code> (Earth / Moon): gravity, exponential air density, rotation; unit tests</td></tr>
-      <tr><td><code>src/mesh_loader.rs</code></td><td><code>AeroMesh</code> from <code>.glb</code> via the <code>gltf</code> crate; <code>compute_drag(velocity, density)</code></td></tr>
-      <tr><td><code>src/physics-stuff.rs</code></td><td><code>ForceModel</code>/<code>IntegratorMethod</code> traits, four force models, Euler + RK4 integrators, fuel burn, <code>SimulationRunner</code>, lunar phase angle</td></tr>
+      <tr><th style="width:38%">File</th><th>Purpose</th></tr>
+      <tr><td><code>crates/astra-core/src/constants.rs</code></td><td>Physical constants, each with its source</td></tr>
+      <tr><td><code>crates/astra-core/src/body.rs</code></td><td>Earth and Moon: gravity, J2, air density, spin</td></tr>
+      <tr><td><code>crates/astra-core/src/rocket.rs</code></td><td>Thrust, fuel, drag, landing, Euler and RK4</td></tr>
+      <tr><td><code>crates/astra-core/src/orbit.rs</code></td><td>Circular speed, Hohmann transfer, phase angle, radio delay, J2 node drift</td></tr>
+      <tr><td><code>crates/astra-core/src/base.rs</code></td><td>Moon base: solar tower, loads, regenerative fuel cell with real hydrogen and oxygen</td></tr>
+      <tr><td><code>crates/astra-core/tests/</code></td><td>Checks against answers worked out on paper</td></tr>
+      <tr><td><code>src/main.rs</code>, <code>src/physics.rs</code></td><td>The Bevy app and its lunar-gravity test scene</td></tr>
+      <tr><td><code>src/setup_data.rs</code>, <code>src/glb_loader.rs</code></td><td>Work in progress, not wired in yet</td></tr>
     </table>
   </div>
 
   <div class="section">
-    <h2>Controls</h2>
+    <h2>What the checks prove</h2>
     <ul>
-      <li><strong>Planet:</strong> Earth / Moon &mdash; resets simulation to a new launchpad state.</li>
-      <li><strong>Mesh:</strong> path input + "Reload Mesh"; falls back to a default 3.7 m cylinder when the file is missing.</li>
-      <li><strong>Force models:</strong> per-model checkboxes (gravity, thrust, drag, J2).</li>
-      <li><strong>Readouts:</strong> RK4 altitude/speed, solver drift (m), min liftoff thrust (TWR 1.2), Earth&rarr;Moon optimal phase angle.</li>
-      <li><strong>Flight:</strong> Throttle (0&ndash;1), Pitch (0&ndash;90&deg;), Time Warp (1&ndash;50&times;), Launch / Pause, Reset.</li>
+      <li>A burn in empty space ends at the speed the rocket equation predicts.</li>
+      <li>A 100 m drop on the Moon takes <code>sqrt(2h/g)</code> seconds.</li>
+      <li>RK4 holds a lunar orbit far better than Euler.</li>
+      <li>With J2 on, an ISS-like orbit's node drifts west about 5&deg; a day, within 1% of the textbook formula.</li>
+      <li>Earth to Moon: about 3.1 km/s, about 5 days, 114&deg; phase angle, 1.28 s radio delay.</li>
+      <li>The moon base matches the team spreadsheet: 17.27 kg of hydrogen covers the site's longest darkness (108 h), the fuel cell system is about 463 kg, and refilling takes about 4 sunlit days.</li>
+      <li>The fuel cell loop never gains or loses mass, and water splitting follows the chemistry.</li>
     </ul>
   </div>
 
   <div class="section">
-    <h2>Known issues &amp; TODOs</h2>
-    <p>Tracked in <code>BUGS.md</code> (gitignored, not committed): build breaks above; no <code>assets/rocket.glb</code> (visual model always missing); <code>CelestialBody::mars()</code> and <code>SolarRadiationPressure</code> TODOs in source comments; no physics-pipeline tests; <code>time_warp</code> unclamped; lunar phase angle hardcodes Earth constants.</p>
-  </div>
-
-  <div class="section">
-    <h2>GitHub Pages</h2>
-    <p>This page is published from <code>portfolio/ad-astra/docs</code> via <code>.github/workflows/gh-pages.yml</code> (at the git repo root) to the <code>gh-pages</code> branch on pushes to <code>main</code>.</p>
-    <ol>
-      <li>Create the repo on GitHub (e.g. <code>PyMite6941/ad-astra</code>) &mdash; this folder has no remote yet.</li>
-      <li><code>git remote add origin git@github.com:PyMite6941/ad-astra.git</code> (HTTPS + PAT also works).</li>
-      <li>Push from a machine with GitHub auth configured &mdash; SSH/HTTPS push is blocked on this machine.</li>
-      <li>Repo Settings &rarr; Pages &rarr; Build and deployment &rarr; Source: <strong>GitHub Actions</strong>.</li>
-    </ol>
-    <p>Once the Rust build is fixed, the workflow can be extended to run <code>cargo doc</code> and publish <code>target/doc</code>.</p>
+    <h2>Accuracy notes</h2>
+    <ul>
+      <li>Fuel mass is part of the RK4 state, and a step splits at the exact burnout moment.</li>
+      <li>J2 uses Earth's equatorial radius (6378.137 km, WGS 84), the radius it is defined with.</li>
+      <li>Tank gas densities come from real-gas tables (9.5 kg/m&sup3; H2, 173 kg/m&sup3; O2 at 12.4 MPa), not the ideal gas law.</li>
+      <li class="warn">Not modelled yet: the Moon's lumpy gravity, solar radiation pressure, thermal limits, cable and converter losses, and dust.</li>
+    </ul>
   </div>
 
   <footer>
-    ad-astra &middot; not yet connected to a remote &middot; bugs in <code>BUGS.md</code> (local only)
+    ad-astra &middot; <a href="https://github.com/PyMite6941/ad-astra">github.com/PyMite6941/ad-astra</a>
   </footer>
 </main>
 </body>
