@@ -8,6 +8,7 @@
 //! - `design`: the design numbers, with their sources
 //! - `parts`: each part sized from the numbers, with its checks
 //! - `lava_tube`: real lunar pits and the cave beyond one, for a base underground
+//! - `terrain`: craters and boulders with measured shapes and numbers
 //! - `export`: `.glb` and `.obj` writers
 //! - `render`: a tiny software renderer for preview pictures
 //! - `report`: the Markdown spec sheet
@@ -19,6 +20,7 @@ pub mod mesh;
 pub mod parts;
 pub mod render;
 pub mod report;
+pub mod terrain;
 
-pub use design::BaseDesign;
+pub use design::{BaseDesign, SCENARIOS};
 pub use parts::{build_base, Base, Part};

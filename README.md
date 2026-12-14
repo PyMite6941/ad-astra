@@ -21,11 +21,12 @@ A Rust space simulator: a Bevy 3D app on top of a small physics crate,
 | `crates/astra-models/src/design.rs` | The design numbers, each with its source or marked ASSUMPTION |
 | `crates/astra-models/src/parts.rs` | Each part sized from those numbers, with its own checks |
 | `crates/astra-models/src/export.rs`, `render.rs`, `report.rs` | `.glb`/`.obj` writers, preview pictures, the spec sheet |
-| `crates/astra-models/src/lava_tube.rs` | Real lunar pits and the measured cave under one, for a base underground |
+| `crates/astra-models/src/lava_tube.rs` | Real lunar pits and the drained lava tube under one, for a base underground |
+| `crates/astra-models/src/terrain.rs` | Craters and boulders with measured shapes and numbers |
 | `designs/default.txt` | The design as a plain text file anyone on the team can edit |
 | `designs/lava_tube.txt` | The same base moved into the Mare Tranquillitatis lava tube |
 | `src/main.rs` | The Bevy app: window, orbit camera, plugins |
-| `src/base_scene.rs` | Shows the astra-models base in the app; R reloads the design file |
+| `src/base_scene.rs` | Shows the astra-models base in the app; R reloads the design file, T switches scenario |
 | `src/physics.rs` | Lunar gravity from `astra-core`, sunlight, and a capsule dropped on the habitat |
 | `src/setup_data.rs`, `src/glb_loader.rs` | Work in progress, not wired in yet |
 
@@ -102,6 +103,16 @@ Ingenii. The cave size comes from Carrer et al. 2024 (Nature Astronomy),
 whose orbital radar found a conduit at least 45 m wide running 30 to 80 m
 west from the Mare Tranquillitatis pit. Only that cave has been measured.
 
+The tube is drawn the way drained lava tubes look, from tubes on Earth that
+people have walked through and from the Moon's sinuous rilles (collapsed
+tubes): a flat floor where the last lava cooled, ledges along the walls where
+the lava stood for a while, an arched roof, a path that winds like a river,
+a width and height that change along the way, and a floor that runs downhill.
+Under the pit lies a pile of blocks from the roof that fell in. Past the
+80 m that radar has seen, the tube carries on, drawn fainter, as a guess.
+The settings `tube_meander_m`, `tube_meander_wavelength_m`, `tube_slope_deg`
+and `tube_unmapped_m` change those guesses.
+
 The living and storage parts go into the cave. The solar tower, radiators,
 comms mast and the digging machines stay on the surface beside the pit,
 because they need sunlight, open sky or regolith. A cargo lift runs down the
@@ -109,12 +120,40 @@ pit wall, and the power cable follows the wall down and across the floor.
 
 The checks show what changes underground:
 
-- Each part must fit inside the tube, under its arched roof.
+- Each part must stand on the flat floor, under the arched roof, and inside the part of the cave radar has measured.
 - Roof shielding: 110 m of basalt (about 33,000 g/cm2) against about 60 g/cm2 for the surface design's regolith cover.
 - Nights away from the poles last about 354 h, so 17.27 kg of hydrogen (enough for 108 h) fails until you raise `h2_kg` to about 57 kg.
 - Vertical solar blankets only work where the Sun stays near the horizon, so they fail near the equator.
 - Mare Ingenii is on the far side: Earth never rises there, so radio needs a relay satellite.
 - The cargo lift needs only about 56 Wh to raise a tonne 125 m, because of the low gravity.
+
+### Craters
+
+Set `craters = 1` to cover the ground with craters and boulders built from
+measured rules (see `terrain.rs`):
+
+- **Shape:** bowls whose floor is 0.196 x the width below the rim, with a rim 0.036 x the width high (Pike 1977), and ejecta that thins with the cube of the distance.
+- **How many:** old lunar ground holds as many small craters as it can, about 0.0794 / D^2 craters at least D metres wide per square metre (Trask 1966, Shoemaker et al. 1970).
+- **Wear:** most craters are old and shallow; about 1 in 10 is fresh.
+- **Boulders:** only fresh craters deep enough to dig through the regolith (4 to 5 m on the maria, 10 to 15 m in the highlands) throw out blocks.
+
+Craters are left out where the base stands, as if the team graded a flat
+spot. `terrain_seed` changes where they land; the same seed always gives the
+same ground.
+
+### Switching scenarios
+
+```
+cargo run -p astra-models -- --scenario craters
+cargo run -p astra-models -- --scenario all --out scenarios
+```
+
+`--scenario` picks one of four: `neither` (flat ground, base on the
+surface), `craters`, `tube` (base in a lava tube) or `both`. It only switches
+`lava_tube` and `craters`; every other number stays as in the design file.
+`all` exports each one into its own folder and writes `scenarios.md`, a
+table of which checks pass in each. In the 3D app, press T to step through
+them, or 1 to 4 to pick one.
 
 ## Running the 3D app
 
@@ -123,7 +162,7 @@ cargo run
 ```
 
 The app shows the base from `designs/default.txt`. Drag to orbit, right-drag
-to pan, scroll to zoom. Edit the file while the app is open and press R to
+to pan, scroll to zoom. Press T to switch scenario (or 1 to 4). Edit the file while the app is open and press R to
 rebuild the base. A capsule drops onto the habitat under lunar gravity
 (or 137 m into the pit, when the base is in a lava tube).
 

@@ -231,6 +231,82 @@ impl Mesh {
         Mesh::lathe(&segs, SEGMENTS)
     }
 
+    /// A tube swept through cross-sections. Each section is a closed loop of
+    /// points in 3D, all with the same number of points, listed in the same
+    /// order around the loop. Neighbouring sections are joined by bands of
+    /// triangles, and both ends are closed with a fan from the middle of the
+    /// end loop (fine for any loop that can "see" its middle from every
+    /// point, like a tunnel's outline). Used for the winding lava tube, whose
+    /// width and height change along its length.
+    pub fn sweep(sections: &[Vec<[f64; 3]>]) -> Mesh {
+        let k = sections.len();
+        assert!(k >= 2, "a sweep needs at least 2 sections");
+        let n = sections[0].len();
+        assert!(n >= 3 && sections.iter().all(|s| s.len() == n), "every section needs the same number of points");
+        let mut tris: Vec<[[f64; 3]; 3]> = vec![];
+        for j in 0..k - 1 {
+            let (s0, s1) = (&sections[j], &sections[j + 1]);
+            for i in 0..n {
+                let (a, b, c, d) = (s0[i], s0[(i + 1) % n], s1[i], s1[(i + 1) % n]);
+                tris.push([a, b, d]);
+                tris.push([a, d, c]);
+            }
+        }
+        let middle = |s: &Vec<[f64; 3]>| {
+            let mut c = [0.0; 3];
+            for p in s {
+                for a in 0..3 {
+                    c[a] += p[a] / n as f64;
+                }
+            }
+            c
+        };
+        // The start cap runs each edge backwards and the end cap forwards,
+        // so every edge is shared by exactly two triangles going opposite ways.
+        let (first, last) = (&sections[0], &sections[k - 1]);
+        let (c0, c1) = (middle(first), middle(last));
+        for i in 0..n {
+            tris.push([c0, first[(i + 1) % n], first[i]]);
+            tris.push([c1, last[i], last[(i + 1) % n]]);
+        }
+        let mut m = Mesh::default();
+        for t in &tris {
+            let nrm = normalize(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+            let base = m.positions.len() as u32;
+            m.positions.extend(t);
+            m.normals.extend([nrm; 3]);
+            m.indices.extend([base, base + 1, base + 2]);
+        }
+        // If the loops were listed the other way round, every face points
+        // inwards and the volume comes out negative: turn them all over.
+        if m.volume() < 0.0 {
+            m.flip();
+        }
+        m
+    }
+
+    /// A round rod of `radius` from point `a` to point `b` (cables).
+    pub fn rod(a: [f64; 3], b: [f64; 3], radius: f64) -> Mesh {
+        let d = sub(b, a);
+        let len = dot(d, d).sqrt().max(0.01);
+        let tilt = (d[1] / len).clamp(-1.0, 1.0).acos().to_degrees(); // away from straight up
+        let heading = d[2].atan2(d[0]).to_degrees(); // direction on the ground
+        Mesh::cylinder(radius, len)
+            .rotated('z', -tilt)
+            .rotated('y', -heading)
+            .translated([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0])
+    }
+
+    /// Turns every face inside out.
+    pub fn flip(&mut self) {
+        for t in self.indices.chunks_mut(3) {
+            t.swap(1, 2);
+        }
+        for n in &mut self.normals {
+            *n = [-n[0], -n[1], -n[2]];
+        }
+    }
+
     // ---- moving shapes around -------------------------------------------
 
     pub fn translated(mut self, d: [f64; 3]) -> Mesh {
@@ -411,6 +487,35 @@ mod tests {
         let m = Mesh::capsule(1.0, 0.0);
         for (p, n) in m.positions.iter().zip(&m.normals) {
             assert!(dot(*p, *n) > 0.0);
+        }
+    }
+    #[test]
+    fn a_swept_square_is_a_closed_box_whichever_way_it_is_listed() {
+        // Squares 2 x 2 at x = 0, 1, 2, 3 make a 3 x 2 x 2 box: 12 m^3.
+        let sq = |x: f64| vec![[x, -1.0, -1.0], [x, 1.0, -1.0], [x, 1.0, 1.0], [x, -1.0, 1.0]];
+        let m = Mesh::sweep(&[sq(0.0), sq(1.0), sq(2.0), sq(3.0)]);
+        assert!((m.volume() - 12.0).abs() < 1e-9);
+        assert!(m.is_watertight());
+        let backwards = |x: f64| sq(x).into_iter().rev().collect::<Vec<_>>();
+        let m = Mesh::sweep(&[backwards(0.0), backwards(3.0)]);
+        assert!((m.volume() - 12.0).abs() < 1e-9);
+        assert!(m.is_watertight());
+    }
+
+    #[test]
+    fn a_rod_joins_its_two_ends() {
+        let (a, b) = ([1.0, 2.0, 3.0], [-4.0, 7.0, 0.5]);
+        let m = Mesh::rod(a, b, 0.1);
+        let len = (25.0f64 + 25.0 + 6.25).sqrt();
+        let exact = PI * 0.01 * len * polygon_area_ratio(SEGMENTS);
+        assert!((m.volume() - exact).abs() / exact < 1e-6);
+        // Every corner lies within the radius of the line from a to b.
+        for p in &m.positions {
+            let ap = sub(*p, a);
+            let ab = sub(b, a);
+            let t = (dot(ap, ab) / dot(ab, ab)).clamp(0.0, 1.0);
+            let q = [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]];
+            assert!(dot(sub(*p, q), sub(*p, q)).sqrt() < 0.1 + 1e-9);
         }
     }
 }

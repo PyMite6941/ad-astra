@@ -7,7 +7,7 @@
 
 use astra_models::mesh::{Mesh, SEGMENTS};
 use astra_models::parts::round_mesh_factor;
-use astra_models::{build_base, export, BaseDesign, Part};
+use astra_models::{build_base, export, lava_tube, BaseDesign, Part, SCENARIOS};
 
 /// Relative difference between two numbers.
 fn rel(a: f64, b: f64) -> f64 {
@@ -248,13 +248,141 @@ fn roof_and_lift_numbers_follow_the_physics() {
 }
 
 #[test]
-fn cave_space_has_the_half_ellipse_volume() {
+fn cave_space_volume_matches_its_cross_sections() {
+    // The winding, widening tunnel mesh holds the same volume as its
+    // cross-section areas added up along its length.
     let d = tube();
     let base = build_base(&d);
     let space = &pieces(base.part("lava_pit").unwrap(), "cave space")[0];
-    let (lo, hi) = space.bounds();
-    let want = std::f64::consts::PI / 4.0 * d.cave_width_m * d.cave_height_m * (hi[0] - lo[0]);
+    let pit = lava_tube::pit_for(&d).0;
+    let t = lava_tube::Tube::new(&d, &pit);
+    let want = t.integrate(t.start(), d.cave_length_m, |s| t.area_at(s));
     assert!(rel(space.volume(), want) < 0.01, "{:.0} vs {want:.0} m3", space.volume());
+}
+
+#[test]
+fn the_tube_is_shaped_like_a_drained_lava_tube() {
+    let d = tube();
+    let pit = lava_tube::pit_for(&d).0;
+    let t = lava_tube::Tube::new(&d, &pit);
+    for k in 0..=40 {
+        let s = k as f64 * 7.0;
+        // Never narrower than the radar's 45 m, never more than 15% wider;
+        // height within 10% of the setting.
+        assert!(t.width_at(s) >= d.cave_width_m - 1e-9 && t.width_at(s) <= 1.15 * d.cave_width_m + 1e-9);
+        assert!((t.height_at(s) / d.cave_height_m - 1.0).abs() <= 0.1 + 1e-9);
+        // A flat floor: exactly two outline points on it, at the floor's edges.
+        let o = t.outline(s);
+        let on_floor: Vec<_> = o.iter().filter(|p| p.1 == 0.0).collect();
+        assert_eq!(on_floor.len(), 2);
+        assert!((on_floor[0].0.abs() - t.floor_half(s)).abs() < 1e-9);
+        // Headroom is the full height in the middle.
+        assert!(rel(t.headroom(s, 0.0), t.height_at(s)) < 1e-9);
+    }
+    // Downhill away from the pit, by tan(slope) per metre.
+    let drop = t.floor_y(0.0) - t.floor_y(80.0);
+    assert!(rel(drop, 80.0 * d.tube_slope_deg.to_radians().tan()) < 1e-9);
+    // It starts straight out of the pit and then bends.
+    assert!(t.centre_z(0.0).abs() < 1e-12);
+    assert!(t.centre_z(80.0) > 1.0);
+}
+
+#[test]
+fn cave_parts_follow_the_bend_and_the_slope() {
+    let d = tube();
+    let base = build_base(&d);
+    let pit = lava_tube::pit_for(&d).0;
+    let t = lava_tube::Tube::new(&d, &pit);
+    let hab = base.part("habitat").unwrap().position;
+    let s = t.mouth_x - hab[0];
+    assert!(s > 0.0 && s < d.cave_length_m);
+    assert!((hab[2] - t.centre_z(s)).abs() < 1e-9);
+    assert!((hab[1] - t.floor_y(s)).abs() < 1e-9);
+}
+
+#[test]
+fn a_base_longer_than_the_measured_cave_is_caught() {
+    let f = failures(BaseDesign { cave_length_m: 15.0, ..tube() });
+    assert!(f.iter().any(|l| l.contains("fits in the lava tube")), "{f:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Scenarios: neither, craters, tube, both.
+
+fn scenario(k: usize) -> BaseDesign {
+    BaseDesign::default().with_scenario(k)
+}
+
+#[test]
+fn every_scenario_builds_closed_solids_and_flags_the_right_problems() {
+    // Craters never break the base (the site is graded); the tube always
+    // shows its two known problems.
+    for (k, (name, _, in_tube, _)) in SCENARIOS.iter().enumerate() {
+        let d = scenario(k);
+        let base = build_base(&d);
+        for p in &base.parts {
+            for piece in &p.pieces {
+                assert!(piece.mesh.is_watertight(), "{name}: {} / {} has a hole", p.name, piece.name);
+                assert!(piece.mesh.volume() > 0.0, "{name}: {} / {} is inside out", p.name, piece.name);
+            }
+        }
+        let f = failures(d);
+        assert_eq!(f.len(), if *in_tube { 2 } else { 0 }, "{name}: {f:?}");
+    }
+}
+
+#[test]
+fn craters_show_only_when_switched_on() {
+    for k in 0..4 {
+        let base = build_base(&scenario(k));
+        let ground = base.part("ground").unwrap();
+        let craters = ground.spec_value("Craters drawn");
+        assert_eq!(craters.is_some(), SCENARIOS[k].3, "{}", SCENARIOS[k].0);
+        if let Some(n) = craters {
+            assert!(n > 50.0, "{}: only {n} craters", SCENARIOS[k].0);
+            assert!(ground.spec_value("Craters left out where the base stands").unwrap() > 0.0);
+        }
+    }
+}
+
+#[test]
+fn the_ground_is_flat_under_everything_on_the_surface() {
+    for k in [1, 3] {
+        for seed in [1.0, 2.0, 3.0] {
+            let base = build_base(&BaseDesign { terrain_seed: seed, ..scenario(k) });
+            let ground = &base.part("ground").unwrap().pieces[0].mesh;
+            for p in base.parts.iter().filter(|p| p.position[1].abs() < 5.0 && p.own_footprint) {
+                let (lo, hi) = p.footprint();
+                for (q, n) in ground.positions.iter().zip(&ground.normals) {
+                    let under = q[0] >= lo[0] && q[0] <= hi[0] && q[2] >= lo[1] && q[2] <= hi[1];
+                    if under && n[1] > 0.0 {
+                        assert!(q[1].abs() < 1e-9, "{}: ground is {:.2} m under {}", SCENARIOS[k].0, q[1], p.name);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_seed_changes_the_craters_but_not_the_checks() {
+    let a = build_base(&BaseDesign { terrain_seed: 1.0, ..scenario(1) });
+    let b = build_base(&BaseDesign { terrain_seed: 1.0, ..scenario(1) });
+    let c = build_base(&BaseDesign { terrain_seed: 9.0, ..scenario(1) });
+    let n = |x: &astra_models::Base| x.part("ground").unwrap().pieces[0].mesh.positions.iter().map(|p| p[1]).sum::<f64>();
+    assert_eq!(n(&a), n(&b));
+    assert_ne!(n(&a), n(&c));
+    assert!(failures(BaseDesign { terrain_seed: 9.0, ..scenario(1) }).is_empty());
+}
+
+#[test]
+fn every_scenario_exports() {
+    for k in 0..4 {
+        let base = build_base(&scenario(k));
+        let all: Vec<_> = base.parts.iter().collect();
+        let glb = export::to_glb(&all);
+        assert_eq!(&glb[0..4], b"glTF");
+    }
 }
 
 #[test]

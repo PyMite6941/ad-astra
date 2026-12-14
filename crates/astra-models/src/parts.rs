@@ -25,6 +25,10 @@ pub const HULL: Rgba = [0.75, 0.76, 0.78, 1.0];
 pub const ROCK: Rgba = [0.38, 0.36, 0.34, 0.35];
 /// The open space inside a lava tube, a faint blue haze.
 pub const CAVE_AIR: Rgba = [0.55, 0.70, 0.95, 0.20];
+/// The tube beyond what radar has seen: a fainter haze.
+pub const UNMAPPED_AIR: Rgba = [0.70, 0.62, 0.95, 0.10];
+/// Boulders and fallen blocks.
+pub const ROCK_SOLID: Rgba = [0.33, 0.32, 0.30, 1.0];
 /// Ground over a lava tube, see-through so the cave shows.
 pub const REGOLITH_SEE_THROUGH: Rgba = [0.42, 0.41, 0.39, 0.35];
 
@@ -549,6 +553,7 @@ pub fn build_base(d: &BaseDesign) -> Base {
     let mut site_checks = vec![];
 
     let (pit, pit_check) = lava_tube::pit_for(d);
+    let tube_shape = lava_tube::Tube::new(d, &pit);
     if tube {
         site_checks.extend(pit_check);
         // Living, storage and power parts go into the cave; parts that need
@@ -560,23 +565,29 @@ pub fn build_base(d: &BaseDesign) -> Base {
             .filter(|p| CAVE.contains(&p.slug))
             .map(|p| p.footprint().1[0])
             .fold(f64::NEG_INFINITY, f64::max);
-        let shift_x = -(pit.radius() + 5.0 + max_x);
-        let floor = pit.floor_depth();
+        // The east end of the base starts 5 m inside the cave mouth.
+        let shift_x = tube_shape.mouth_x - 5.0 - max_x;
         let beside = pit.funnel_radius() + 20.0;
         for p in parts.iter_mut() {
             if CAVE.contains(&p.slug) {
-                p.position = [p.position[0] + shift_x, p.position[1] - floor, p.position[2]];
+                // Each part sits on the floor where it is, following the
+                // tube's bend and its downhill slope.
+                let x = p.position[0] + shift_x;
+                let s = tube_shape.mouth_x - x;
+                p.position = lava_tube::place_in_tube(&tube_shape, [x, p.position[1], p.position[2]], s);
             } else if p.slug == "solar_tower" {
                 p.position[2] = -(pit.funnel_radius() + d.tower_distance_m);
             } else if ["radiators", "comms", "rover", "excavator"].contains(&p.slug) {
                 p.position[2] += beside;
             }
         }
-        let fits: Vec<Check> = parts.iter().filter(|p| CAVE.contains(&p.slug)).map(|p| lava_tube::fit_check(d, &pit, p)).collect();
+        let fits: Vec<Check> = parts.iter().filter(|p| CAVE.contains(&p.slug)).map(|p| lava_tube::fit_check(&tube_shape, p)).collect();
         site_checks.extend(fits);
+        let hab_east = parts[0].position[0] + h.radius;
+        let cave_parts: Vec<_> = parts.iter().filter(|p| CAVE.contains(&p.slug)).map(|p| p.footprint()).collect();
         parts.retain(|p| p.slug != "power_cable");
-        parts.push(lava_tube::cable_route(d, &pit, shift_x, h.radius));
-        parts.push(lava_tube::pit_part(d, &pit));
+        parts.push(lava_tube::cable_route(d, &pit, &tube_shape, tube_shape.mouth_x - hab_east));
+        parts.push(lava_tube::pit_part(d, &pit, &tube_shape, &cave_parts));
         parts.push(lava_tube::lift_part(&pit));
     }
 
@@ -610,7 +621,39 @@ pub fn build_base(d: &BaseDesign) -> Base {
         }
     }
     let span = 2.0 * (d.lander_distance_m.max(d.tower_distance_m) + 60.0);
-    parts.insert(0, if tube { ground_with_pit(span, pit.funnel_radius()) } else { ground(span) });
+    let ground_part = if d.has_craters() {
+        // Craters everywhere except where something stands on the surface
+        // (a circle round each part's footprint, 5 m wider).
+        let keep: Vec<crate::terrain::Keepout> = parts
+            .iter()
+            .filter(|p| p.position[1].abs() < 5.0 && !matches!(p.slug, "lava_pit" | "cargo_lift"))
+            .flat_map(|p| {
+                // Long thin parts (the cable) get a row of circles.
+                let (lo, hi) = p.footprint();
+                let (dx, dz) = (hi[0] - lo[0], hi[1] - lo[1]);
+                let n = (dx.max(dz) / dx.min(dz).max(4.0)).ceil().max(1.0) as usize;
+                (0..n).map(move |k| {
+                    let t = (k as f64 + 0.5) / n as f64;
+                    let (x, z) = if dx >= dz { (lo[0] + t * dx, (lo[1] + hi[1]) / 2.0) } else { ((lo[0] + hi[0]) / 2.0, lo[1] + t * dz) };
+                    let half = if dx >= dz { (dx / n as f64).hypot(dz) / 2.0 } else { dx.hypot(dz / n as f64) / 2.0 };
+                    (x, z, half + 5.0)
+                })
+            })
+            .collect();
+        let inner = if tube { pit.funnel_radius() } else { 0.0 };
+        let keep_pit: Vec<_> = if tube { keep.into_iter().chain([(0.0, 0.0, pit.funnel_radius() + 10.0)]).collect() } else { keep };
+        // Regolith is about 4-5 m deep on the maria (where the pits are) and
+        // about 10-15 m in the highlands (the polar site). Seismic and radar
+        // results summed up in the Lunar Sourcebook (Heiken et al. 1991).
+        let (depth, why) = if tube { (5.0, "mare (lava plain): about 4 to 5 m (Lunar Sourcebook)") } else { (10.0, "highlands, like the polar site: about 10 to 15 m (Lunar Sourcebook)") };
+        let field = crate::terrain::crater_field(inner, span / 2.0, &keep_pit, depth, d.terrain_seed);
+        crate::terrain::cratered_ground(&field, d.terrain_seed, if tube { REGOLITH_SEE_THROUGH } else { REGOLITH }, ROCK_SOLID, why)
+    } else if tube {
+        ground_with_pit(span, pit.funnel_radius())
+    } else {
+        ground(span)
+    };
+    parts.insert(0, ground_part);
     Base { design: d.clone(), habitat: h, parts, site_checks }
 }
 

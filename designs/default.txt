@@ -84,3 +84,11 @@ cave_width_m = 45                     # Carrer et al. 2024 radar: the Mare Tranq
 cave_height_m = 15                    # ASSUMPTION: not measured; one third of the width, as Blair et al. 2017 assumed
 cave_length_m = 80                    # Carrer et al. 2024 radar: 30 to 80 m from the pit
 basalt_density_kg_m3 = 3000           # ASSUMPTION: typical mare basalt
+tube_meander_m = 20                   # ASSUMPTION: how far the tube winds sideways (no tube path is mapped yet)
+tube_meander_wavelength_m = 500       # ASSUMPTION: length of one full bend, river-like
+tube_slope_deg = 1                    # ASSUMPTION: floor runs downhill away from the pit; mare plains slope about 1 deg
+tube_unmapped_m = 200                 # ASSUMPTION: tube drawn past the measured part, fainter
+
+# ---- craters ----
+craters = 0                           # 0 = flat ground; 1 = real crater shapes and numbers, with boulders
+terrain_seed = 1                      # changes where craters land; the same number always gives the same ground
