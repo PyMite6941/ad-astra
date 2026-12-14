@@ -21,3 +21,5 @@ jobs:
         run: |
           cargo +stable test -p astra-models --locked
           cargo +stable run -p astra-models --locked -- designs/default.txt --out models
+          cargo +stable run -p astra-models --locked -- designs/lava_tube.txt --out models_tube
+          cargo +stable run -p astra-models --locked -- --scenario all --out models_scenarios

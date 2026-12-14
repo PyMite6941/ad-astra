@@ -1,0 +1,14 @@
+# The same base, moved into the real lava tube under the Mare Tranquillitatis
+# pit. Every setting not listed here keeps its value from the built-in design
+# (the same numbers as designs/default.txt).
+#
+#   cargo run -p astra-models -- designs/lava_tube.txt --out models_tube
+#
+# Expect 2 checks to fail, on purpose. They show what the polar design
+# gets wrong at this site:
+#   - vertical solar blankets need the Sun near the horizon (it climbs to 82 deg here)
+#   - 17.27 kg of hydrogen lasts 108 h, but nights here last about 354 h
+# Try pit = 3 (Mare Ingenii, on the far side) to see why comms needs a relay there.
+
+lava_tube = 1
+pit = 1

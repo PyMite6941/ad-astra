@@ -7,3 +7,6 @@ target/
 
 # Made by `cargo run -p astra-models`; run it to get them
 models/
+models_tube/
+models_scenarios/
+scenarios/

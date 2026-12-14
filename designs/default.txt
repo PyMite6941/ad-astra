@@ -74,3 +74,21 @@ dish_diameter_m = 1                   # ASSUMPTION
 lander_distance_m = 1000              # ASSUMPTION: far enough that exhaust doesn't blast regolith at the base
 lander_diameter_m = 9                 # sheet 11: Starship HLS
 lander_height_m = 50                  # sheet 11: 50 to 52 m
+
+# ---- site and lava tubes ----
+site_latitude_deg = -89.5             # Shackleton to de Gerlache connecting ridge, about 89.5 S
+site_darkness_h = 108                 # sheet 07: longest darkness at the site
+lava_tube = 0                         # 0 = on the surface at the site; 1 = inside a real lava tube
+pit = 1                               # 1 Mare Tranquillitatis, 2 Marius Hills, 3 Mare Ingenii (NASA LRO Pits Atlas)
+cave_width_m = 45                     # Carrer et al. 2024 radar: the Mare Tranquillitatis cave is at least 45 m wide
+cave_height_m = 15                    # ASSUMPTION: not measured; one third of the width, as Blair et al. 2017 assumed
+cave_length_m = 80                    # Carrer et al. 2024 radar: 30 to 80 m from the pit
+basalt_density_kg_m3 = 3000           # ASSUMPTION: typical mare basalt
+tube_meander_m = 20                   # ASSUMPTION: how far the tube winds sideways (no tube path is mapped yet)
+tube_meander_wavelength_m = 500       # ASSUMPTION: length of one full bend, river-like
+tube_slope_deg = 1                    # ASSUMPTION: floor runs downhill away from the pit; mare plains slope about 1 deg
+tube_unmapped_m = 200                 # ASSUMPTION: tube drawn past the measured part, fainter
+
+# ---- craters ----
+craters = 0                           # 0 = flat ground; 1 = real crater shapes and numbers, with boulders
+terrain_seed = 1                      # changes where craters land; the same number always gives the same ground
