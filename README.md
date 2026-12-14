@@ -16,8 +16,15 @@ A Rust space simulator: a Bevy 3D app on top of a small physics crate,
 | `crates/astra-core/src/base.rs` | Moon base power and supplies, hour by hour |
 | `crates/astra-core/tests/` | Checks against answers worked out on paper |
 | `crates/astra-core/examples/` | `moonbase` and `liftoff`, runnable from the terminal |
-| `src/main.rs` | The Bevy app: window, camera, plugins |
-| `src/physics.rs` | The 3D test scene, with lunar gravity from `astra-core` |
+| `crates/astra-models/` | 3D models of the moon base, sized from the design numbers |
+| `crates/astra-models/src/mesh.rs` | Triangle meshes from simple shapes, with volume and watertight checks |
+| `crates/astra-models/src/design.rs` | The design numbers, each with its source or marked ASSUMPTION |
+| `crates/astra-models/src/parts.rs` | Each part sized from those numbers, with its own checks |
+| `crates/astra-models/src/export.rs`, `render.rs`, `report.rs` | `.glb`/`.obj` writers, preview pictures, the spec sheet |
+| `designs/default.txt` | The design as a plain text file anyone on the team can edit |
+| `src/main.rs` | The Bevy app: window, orbit camera, plugins |
+| `src/base_scene.rs` | Shows the astra-models base in the app; R reloads the design file |
+| `src/physics.rs` | Lunar gravity from `astra-core`, sunlight, and a capsule dropped on the habitat |
 | `src/setup_data.rs`, `src/glb_loader.rs` | Work in progress, not wired in yet |
 
 ## Testing the parts quickly
@@ -46,11 +53,49 @@ What the checks prove:
 - The moon base model matches the team spreadsheet (17.27 kg of hydrogen, 463 kg fuel cell system, 2.61 m3 of gas, 4.0 sunlit days to refill, 4.61 kg of water lost per day), keeps the fuel cell loop's mass constant, and follows the chemistry of splitting water.
 - The old 24-hour tank (3.84 kg) runs dry in a 4.5-day eclipse; the current design gets through it.
 
+## Building the base models
+
+`astra-models` turns the design numbers into 3D models. Change a number,
+run it again, and every part is resized from the physics and re-checked.
+
+```
+cargo run -p astra-models -- designs/default.txt   # writes models/
+cargo test -p astra-models                         # the model checks
+```
+
+It writes, in `models/`:
+
+- `base.glb` and `base.obj` + `base.mtl`: the whole base, for Blender or any 3D viewer
+- `parts/<part>.glb`: each part on its own, for printing or a slide
+- `spec_sheet.md`: every size, the formula it came from, and every check
+- `preview_site.png`, `preview_habitat.png`: quick pictures, drawn without a graphics card
+
+The parts: habitat (sized from 25 m3 of free space per person), regolith
+cover (thickness solved from the sheet's 85,000 kg), airlock, greenhouse
+racks (laid out on the floor and checked for fit), solar tower (blanket area
+from the power needed), power cable, fuel cell tanks (wall thickness from
+hoop stress), radiators (area from the heat load), battery, flywheel, ISRU
+plant, comms mast, rover, excavator and the lander.
+
+What the model checks prove: every piece is a closed solid; the habitat
+mesh holds the pressurised volume; the cover holds 56.7 m3; the tank meshes
+hold the sheet's 2.61 m3 of gas; the solar blankets and radiators have the
+areas their formulas need; a design that can't work (too much greenhouse,
+tanks too wide, a mast too short) fails its check; and `designs/default.txt`
+matches the built-in defaults.
+
+Numbers marked ASSUMPTION in `designs/default.txt` are placeholders until
+the team decides them.
+
 ## Running the 3D app
 
 ```
 cargo run
 ```
+
+The app shows the base from `designs/default.txt`. Drag to orbit, right-drag
+to pan, scroll to zoom. Edit the file while the app is open and press R to
+rebuild the base. A capsule drops onto the habitat under lunar gravity.
 
 Bevy 0.20.1 needs Rust 1.97.1 or newer (`rustup update`). The first build
 takes several minutes. On Linux you also need the ALSA and udev libraries

@@ -17,3 +17,7 @@ jobs:
         run: |
           cargo +stable run -p astra-core --example moonbase --locked
           cargo +stable run -p astra-core --example liftoff --locked
+      - name: Run the model checks and build the models
+        run: |
+          cargo +stable test -p astra-models --locked
+          cargo +stable run -p astra-models --locked -- designs/default.txt --out models

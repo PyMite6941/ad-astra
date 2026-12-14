@@ -4,3 +4,6 @@ help.md
 
 # Cargo build output
 target/
+
+# Made by `cargo run -p astra-models`; run it to get them
+models/

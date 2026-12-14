@@ -1,0 +1,9 @@
+[package]
+name = "astra-models"
+version = "0.1.0"
+edition = "2024"
+description = "Builds 3D models of the moon base from its design numbers and exports them as .glb and .obj"
+
+# Only depends on astra-core, so it builds and tests in seconds, like astra-core.
+[dependencies]
+astra-core = { path = "../astra-core" }
