@@ -179,6 +179,58 @@ impl Mesh {
         Mesh::lathe(&p, SEGMENTS)
     }
 
+    /// A prism: the convex polygon `outline` (given as (z, y) points, in
+    /// order around the edge) pushed along +x from x = 0 to x = `length`.
+    /// Used for the lava tube: a half-ellipse outline makes a tunnel.
+    /// Faces are flat, and each one is turned so it faces away from the
+    /// middle of the solid (which is right for any convex shape).
+    pub fn extrude(outline: &[(f64, f64)], length: f64) -> Mesh {
+        let n = outline.len();
+        assert!(n >= 3, "an outline needs at least 3 points");
+        let at = |k: usize, x: f64| [x, outline[k % n].1, outline[k % n].0];
+        let mut tris: Vec<[[f64; 3]; 3]> = vec![];
+        for k in 1..n - 1 {
+            tris.push([at(0, 0.0), at(k, 0.0), at(k + 1, 0.0)]); // end at x = 0
+            tris.push([at(0, length), at(k, length), at(k + 1, length)]); // end at x = length
+        }
+        for k in 0..n {
+            let (a0, b0, a1, b1) = (at(k, 0.0), at(k + 1, 0.0), at(k, length), at(k + 1, length));
+            tris.push([a0, b0, b1]);
+            tris.push([a0, b1, a1]);
+        }
+        let mut mid = [0.0; 3];
+        for t in &tris {
+            for v in t {
+                for i in 0..3 {
+                    mid[i] += v[i] / (3.0 * tris.len() as f64);
+                }
+            }
+        }
+        let mut m = Mesh::default();
+        for mut t in tris {
+            let mut nrm = normalize(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+            let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+            if dot(nrm, sub(c, mid)) < 0.0 {
+                t.swap(1, 2);
+                nrm = [-nrm[0], -nrm[1], -nrm[2]];
+            }
+            let base = m.positions.len() as u32;
+            m.positions.extend(t);
+            m.normals.extend([nrm; 3]);
+            m.indices.extend([base, base + 1, base + 2]);
+        }
+        m
+    }
+
+    /// A thick ring spun around the Y axis from a closed outline of (r, y)
+    /// points, listed counter-clockwise (r to the right, y up). Used for the
+    /// pit's rock walls and for ground with a hole in it.
+    pub fn ring(outline: &[(f64, f64)]) -> Mesh {
+        let n = outline.len();
+        let segs: Vec<ProfileSeg> = (0..n).map(|k| ProfileSeg::line(outline[k], outline[(k + 1) % n])).collect();
+        Mesh::lathe(&segs, SEGMENTS)
+    }
+
     // ---- moving shapes around -------------------------------------------
 
     pub fn translated(mut self, d: [f64; 3]) -> Mesh {
@@ -287,6 +339,30 @@ pub fn polygon_area_ratio(n: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extruded_half_ellipse_is_closed_with_the_right_volume() {
+        // Half an ellipse 10 wide and 3 high, 20 long: (pi/4) w h L.
+        let n = 64;
+        let mut pts: Vec<(f64, f64)> = (0..=n).map(|k| {
+            let a = PI * k as f64 / n as f64;
+            (5.0 * a.cos(), 3.0 * a.sin())
+        }).collect();
+        pts.reverse();
+        let m = Mesh::extrude(&pts, 20.0);
+        assert!(m.is_watertight());
+        let want = PI / 4.0 * 10.0 * 3.0 * 20.0;
+        assert!(m.volume() > 0.0 && (m.volume() - want).abs() / want < 0.002, "{}", m.volume());
+    }
+
+    #[test]
+    fn ring_is_a_closed_thick_washer() {
+        // A washer: inner radius 1, outer 2, height 1. Volume pi (4 - 1).
+        let m = Mesh::ring(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)]);
+        assert!(m.is_watertight());
+        let want = 3.0 * PI * polygon_area_ratio(SEGMENTS);
+        assert!((m.volume() - want).abs() / want < 1e-9, "{}", m.volume());
+    }
 
     #[test]
     fn box_volume_and_area() {

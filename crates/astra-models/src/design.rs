@@ -107,6 +107,32 @@ pub struct BaseDesign {
     /// Starship HLS outer size. Sheet 11: 9 m wide, 50 to 52 m tall.
     pub lander_diameter_m: f64,
     pub lander_height_m: f64,
+
+    // ---- site and lava tubes ----
+    /// Latitude of the team's surface site (degrees, south is negative).
+    /// The Shackleton to de Gerlache connecting ridge is at about 89.5 S.
+    pub site_latitude_deg: f64,
+    /// Longest darkness the fuel cell must cover at the surface site (h).
+    /// Sheet 07: 108 h.
+    pub site_darkness_h: f64,
+    /// 0 builds the base on the surface at the team's site. 1 puts it
+    /// inside a real lava tube, entered through the pit chosen below.
+    pub lava_tube: f64,
+    /// Which measured pit: 1 Mare Tranquillitatis, 2 Marius Hills,
+    /// 3 Mare Ingenii (NASA LRO camera Pits Atlas). See lava_tube.rs.
+    pub pit: f64,
+    /// Width of the open cave under the pit. Carrer et al. 2024 (Nature
+    /// Astronomy) found a conduit at least 45 m wide under the Mare
+    /// Tranquillitatis pit, from orbital radar.
+    pub cave_width_m: f64,
+    /// Height of the cave. Nobody has measured it. ASSUMPTION: one third of
+    /// the width, the shape Blair et al. 2017 (Icarus) used for lunar tubes.
+    pub cave_height_m: f64,
+    /// How far the cave runs from the pit. Carrer et al. 2024: 30 to 80 m.
+    pub cave_length_m: f64,
+    /// Density of the basalt roof (kg/m^3). ASSUMPTION: about 3,000, typical
+    /// for mare basalt.
+    pub basalt_density_kg_m3: f64,
 }
 
 impl Default for BaseDesign {
@@ -165,6 +191,15 @@ impl Default for BaseDesign {
             lander_distance_m: 1_000.0,
             lander_diameter_m: 9.0,
             lander_height_m: 50.0,
+
+            site_latitude_deg: -89.5,
+            site_darkness_h: 108.0,
+            lava_tube: 0.0,
+            pit: 1.0,
+            cave_width_m: 45.0,
+            cave_height_m: 15.0,
+            cave_length_m: 80.0,
+            basalt_density_kg_m3: 3_000.0,
         }
     }
 }
@@ -199,7 +234,16 @@ fields!(
     radiator_height_m, radiator_panel_count, grow_area_m2, tray_length_m, tray_width_m,
     tiers_per_rack, tier_spacing_m, battery_volume_m3, eclss_volume_m3, isru_volume_m3,
     flywheel_volume_m3, dish_diameter_m, lander_distance_m, lander_diameter_m, lander_height_m,
+    site_latitude_deg, site_darkness_h, lava_tube, pit, cave_width_m, cave_height_m, cave_length_m,
+    basalt_density_kg_m3,
 );
+
+impl BaseDesign {
+    /// True when the base is built inside a lava tube.
+    pub fn in_lava_tube(&self) -> bool {
+        self.lava_tube >= 0.5
+    }
+}
 
 impl BaseDesign {
     /// Starts from the defaults and applies a design file: one

@@ -42,7 +42,7 @@
     <span class="badge">Bevy 0.20</span>
     <span class="badge">avian3d</span>
     <span class="badge">astra-core: 28 checks</span>
-    <span class="badge">astra-models: 24 checks</span>
+    <span class="badge">astra-models: 36 checks</span>
     <h2>What it is</h2>
     <p>The physics lives in <code>crates/astra-core</code>: vectors, Earth and Moon gravity (with Earth's J2 bulge), air drag, rockets with fuel that burns down, two integrators (semi-implicit Euler and RK4), orbit formulas, and an hour-by-hour model of a lunar south pole base. <code>crates/astra-models</code> turns the moon base design numbers into 3D models (habitat, regolith cover, greenhouse racks, solar tower, fuel cell tanks, radiators and more), checks that each part works, and writes <code>.glb</code> and <code>.obj</code> files, preview pictures and a spec sheet. The Bevy app in <code>src/</code> shows that base under lunar gravity.</p>
   </div>
@@ -54,6 +54,7 @@ cargo test -p astra-core --test rocket_checks  # only the rocket and orbit check
 cargo run -p astra-core --example moonbase     # moon base power scenarios
 cargo run -p astra-core --example liftoff      # lunar liftoff, RK4 vs Euler drift
 cargo run -p astra-models -- designs/default.txt  # 3D models + spec sheet in models/
+cargo run -p astra-models -- designs/lava_tube.txt --out models_tube  # the base in a real lava tube
 cargo test -p astra-models                     # the model checks
 cargo run                                      # the 3D app (Rust 1.97.1+), R reloads the design</code></pre>
     <p>The same tests run on GitHub for every push and pull request (<code>.github/workflows/test.yml</code>).</p>
@@ -70,6 +71,7 @@ cargo run                                      # the 3D app (Rust 1.97.1+), R re
       <tr><td><code>crates/astra-core/src/base.rs</code></td><td>Moon base: solar tower, loads, regenerative fuel cell with real hydrogen and oxygen</td></tr>
       <tr><td><code>crates/astra-core/tests/</code></td><td>Checks against answers worked out on paper</td></tr>
       <tr><td><code>crates/astra-models/</code></td><td>Parametric 3D models of the base, their checks, and the file writers</td></tr>
+      <tr><td><code>crates/astra-models/src/lava_tube.rs</code></td><td>Real lunar pits and the measured cave under one</td></tr>
       <tr><td><code>designs/default.txt</code></td><td>The base design as plain text, with a source for every number</td></tr>
       <tr><td><code>src/main.rs</code>, <code>src/base_scene.rs</code>, <code>src/physics.rs</code></td><td>The Bevy app: orbit camera, the base from astra-models, lunar gravity</td></tr>
       <tr><td><code>src/setup_data.rs</code>, <code>src/glb_loader.rs</code></td><td>Work in progress, not wired in yet</td></tr>
@@ -88,6 +90,7 @@ cargo run                                      # the 3D app (Rust 1.97.1+), R re
       <li>The fuel cell loop never gains or loses mass, and water splitting follows the chemistry.</li>
       <li>Every 3D part is a closed solid, the habitat mesh holds its 166.7 m&sup3;, the cover holds the sheet's 56.7 m&sup3;, and the tank meshes hold its 2.61 m&sup3; of gas.</li>
       <li>A design that can't work (too much greenhouse for the floor, tanks too wide, a mast too short) fails its check.</li>
+      <li>Lava tube mode uses three pits measured by NASA's LRO camera and the cave found by radar under the Mare Tranquillitatis pit (Carrer et al. 2024). Every part must fit under the cave's arched roof. The checks report the 110 m basalt roof's shielding, the 354 h nights away from the poles, and the far-side pit where Earth never rises.</li>
     </ul>
   </div>
 

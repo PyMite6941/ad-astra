@@ -187,3 +187,113 @@ fn mesh_detail_is_what_the_tolerances_assume() {
     // The 1% tolerances above assume 48 sides on round shapes.
     assert_eq!(SEGMENTS, 48);
 }
+
+// ---------------------------------------------------------------------------
+// The base inside a real lava tube (lava_tube = 1).
+
+fn tube() -> BaseDesign {
+    BaseDesign { lava_tube: 1.0, ..BaseDesign::default() }
+}
+
+#[test]
+fn tube_base_is_made_of_closed_solids() {
+    let base = build_base(&tube());
+    for p in &base.parts {
+        for piece in &p.pieces {
+            assert!(piece.mesh.is_watertight(), "{} / {} has a hole", p.name, piece.name);
+            assert!(piece.mesh.volume() > 0.0, "{} / {} is inside out", p.name, piece.name);
+        }
+    }
+}
+
+#[test]
+fn tube_base_fits_and_flags_only_the_real_problems() {
+    // In the Mare Tranquillitatis cave everything fits, but two things from
+    // the polar design no longer work: vertical solar blankets (the Sun
+    // climbs high near the equator) and 108 h of hydrogen (nights there
+    // last about 354 h).
+    let f = failures(tube());
+    assert_eq!(f.len(), 2, "{f:?}");
+    assert!(f.iter().any(|l| l.contains("Vertical blankets")), "{f:?}");
+    assert!(f.iter().any(|l| l.contains("longest darkness")), "{f:?}");
+    let base = build_base(&tube());
+    assert!(base.all_checks().iter().any(|(_, c)| c.label.contains("fits in the lava tube") && c.ok));
+}
+
+#[test]
+fn enough_hydrogen_fixes_the_long_night() {
+    let base = build_base(&tube());
+    let need = base.part("fuel_cell_tanks").unwrap().spec_value("H2 needed for that darkness").unwrap();
+    // About 3.3 times the polar design's 17.27 kg: 354 h / 108 h.
+    assert!(rel(need, 17.27 * (29.530_589 * 12.0) / 108.0) < 0.01, "{need:.2} kg");
+    let d = BaseDesign { h2_kg: need, o2_kg: need * 7.936, ..tube() };
+    let f = failures(d);
+    assert!(!f.iter().any(|l| l.contains("longest darkness")), "{f:?}");
+}
+
+#[test]
+fn roof_and_lift_numbers_follow_the_physics() {
+    let d = tube();
+    let base = build_base(&d);
+    let pit = base.part("lava_pit").unwrap();
+    // Mare Tranquillitatis: 20 m funnel + 105 m pit = 125 m to the floor.
+    assert!(rel(pit.spec_value("Depth to floor").unwrap(), 125.0) < 1e-9);
+    // Roof: 125 - 15 m cave = 110 m of basalt at 3 g/cm3 = 33,000 g/cm2,
+    // over 500 times the 60 g/cm2 of the surface design's regolith cover.
+    assert!(rel(pit.spec_value("Roof shielding").unwrap(), 33_000.0) < 1e-9);
+    // Lifting 1 tonne 125 m in lunar gravity: m g h.
+    let g = astra_core::body::CelestialBody::moon().surface_gravity();
+    let lift = base.part("cargo_lift").unwrap().spec_value("Energy to lift 1 t").unwrap();
+    assert!(rel(lift, 1000.0 * g * 125.0 / 3600.0) < 1e-9, "{lift:.1} Wh");
+}
+
+#[test]
+fn cave_space_has_the_half_ellipse_volume() {
+    let d = tube();
+    let base = build_base(&d);
+    let space = &pieces(base.part("lava_pit").unwrap(), "cave space")[0];
+    let (lo, hi) = space.bounds();
+    let want = std::f64::consts::PI / 4.0 * d.cave_width_m * d.cave_height_m * (hi[0] - lo[0]);
+    assert!(rel(space.volume(), want) < 0.01, "{:.0} vs {want:.0} m3", space.volume());
+}
+
+#[test]
+fn a_cave_too_low_for_the_habitat_is_caught() {
+    let f = failures(BaseDesign { cave_height_m: 5.0, ..tube() });
+    assert!(f.iter().any(|l| l == "Inflatable habitat fits in the lava tube"), "{f:?}");
+}
+
+#[test]
+fn the_far_side_pit_needs_a_relay() {
+    // Mare Ingenii is on the far side, so Earth never rises there.
+    let f = failures(BaseDesign { pit: 3.0, ..tube() });
+    assert!(f.iter().any(|l| l.contains("Earth is in view")), "{f:?}");
+    // The near-side pits see Earth.
+    for pit in [1.0, 2.0] {
+        let f = failures(BaseDesign { pit, ..tube() });
+        assert!(!f.iter().any(|l| l.contains("Earth is in view")), "pit {pit}: {f:?}");
+    }
+}
+
+#[test]
+fn an_unknown_pit_number_is_an_error() {
+    let f = failures(BaseDesign { pit: 7.0, ..tube() });
+    assert!(f.iter().any(|l| l.contains("Pit number")), "{f:?}");
+}
+
+#[test]
+fn every_pit_builds_and_exports() {
+    for pit in [1.0, 2.0, 3.0] {
+        let base = build_base(&BaseDesign { pit, ..tube() });
+        let all: Vec<&Part> = base.parts.iter().collect();
+        let glb = export::to_glb(&all);
+        assert_eq!(u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize, glb.len());
+    }
+}
+
+#[test]
+fn shipped_lava_tube_file_puts_the_base_in_the_cave() {
+    let d = BaseDesign::from_text(include_str!("../../../designs/lava_tube.txt")).unwrap();
+    assert!(d.in_lava_tube());
+    assert_eq!(failures(d).len(), 2);
+}

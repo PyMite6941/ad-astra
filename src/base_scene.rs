@@ -19,13 +19,20 @@ pub struct BaseScenePlugin;
 
 impl Plugin for BaseScenePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_base).add_systems(Update, reload_on_r);
+        app.insert_resource(BaseFocus(Vec3::new(0.0, 3.0, -6.0), 45.0))
+            .add_systems(Startup, spawn_base)
+            .add_systems(Update, (reload_on_r, aim_camera));
     }
 }
 
 /// Marks everything that belongs to the base, so a reload can remove it.
 #[derive(Component)]
 pub struct BaseEntity;
+
+/// Where the camera should look, and from how far: the habitat, which is
+/// 125 m down in the cave when the base is in a lava tube.
+#[derive(Resource)]
+pub struct BaseFocus(pub Vec3, pub f32);
 
 /// The line of text in the top corner.
 #[derive(Component)]
@@ -94,13 +101,20 @@ fn spawn_base(
                 Name::new(format!("{} / {}", part.name, piece.name)),
                 BaseEntity,
             ));
-            // The ground and the regolith cover are solid to the physics, so
-            // the falling capsule lands on them.
-            if part.slug == "ground" || part.slug == "regolith_cover" {
+            // The ground, the regolith cover and the pit's rock are solid to
+            // the physics, so the falling capsule lands on them.
+            let solid = matches!(part.slug, "ground" | "regolith_cover")
+                || (part.slug == "lava_pit" && piece.name != "cave space");
+            if solid {
                 e.insert((RigidBody::Static, to_collider(&piece.mesh)));
             }
         }
     }
+
+    // Point the camera at the habitat (down in the cave for a lava tube).
+    let hab = base.part("habitat").map(|p| p.position).unwrap_or([0.0; 3]).map(|v| v as f32);
+    let in_tube = design.in_lava_tube();
+    commands.insert_resource(BaseFocus(Vec3::new(hab[0], hab[1] + 3.0, hab[2] - if in_tube { 0.0 } else { 6.0 }), if in_tube { 70.0 } else { 45.0 }));
 
     let checks = base.all_checks();
     let passed = checks.iter().filter(|(_, c)| c.ok).count();
@@ -133,4 +147,15 @@ fn reload_on_r(
         commands.entity(e).despawn();
     }
     spawn_base(commands, meshes, materials);
+}
+
+/// Moves the orbit camera smoothly to the base whenever it is rebuilt.
+fn aim_camera(focus: Res<BaseFocus>, mut cams: Query<&mut bevy_panorbit_camera::PanOrbitCamera>) {
+    if !focus.is_changed() {
+        return;
+    }
+    for mut cam in &mut cams {
+        cam.target_focus = focus.0;
+        cam.target_radius = focus.1;
+    }
 }

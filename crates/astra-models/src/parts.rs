@@ -21,6 +21,12 @@ pub const GOLD: Rgba = [0.85, 0.66, 0.25, 1.0];
 pub const PLANT: Rgba = [0.22, 0.62, 0.28, 1.0];
 pub const O2_BLUE: Rgba = [0.55, 0.72, 0.90, 1.0];
 pub const HULL: Rgba = [0.75, 0.76, 0.78, 1.0];
+/// Rock around a lava tube pit, see-through so the cave shows.
+pub const ROCK: Rgba = [0.38, 0.36, 0.34, 0.35];
+/// The open space inside a lava tube, a faint blue haze.
+pub const CAVE_AIR: Rgba = [0.55, 0.70, 0.95, 0.20];
+/// Ground over a lava tube, see-through so the cave shows.
+pub const REGOLITH_SEE_THROUGH: Rgba = [0.42, 0.41, 0.39, 0.35];
 
 /// One coloured mesh inside a part.
 #[derive(Clone, Debug)]
@@ -63,16 +69,16 @@ pub struct Part {
 }
 
 impl Part {
-    fn new(name: &'static str, slug: &'static str, position: [f64; 3]) -> Self {
+    pub(crate) fn new(name: &'static str, slug: &'static str, position: [f64; 3]) -> Self {
         Self { name, slug, pieces: vec![], position, specs: vec![], checks: vec![], own_footprint: true }
     }
-    fn piece(&mut self, name: &str, mesh: Mesh, color: Rgba) {
+    pub(crate) fn piece(&mut self, name: &str, mesh: Mesh, color: Rgba) {
         self.pieces.push(Piece { name: name.into(), mesh, color });
     }
-    fn spec(&mut self, label: &str, value: f64, unit: &'static str, how: &str) {
+    pub(crate) fn spec(&mut self, label: &str, value: f64, unit: &'static str, how: &str) {
         self.specs.push(Spec { label: label.into(), value, unit, how: how.into() });
     }
-    fn check(&mut self, label: &str, ok: bool, detail: String) {
+    pub(crate) fn check(&mut self, label: &str, ok: bool, detail: String) {
         self.checks.push(Check { label: label.into(), ok, detail });
     }
     pub fn spec_value(&self, label: &str) -> Option<f64> {
@@ -268,6 +274,20 @@ pub fn solar_tower(d: &BaseDesign) -> Part {
         blanket_h + d.blanket_ground_clearance_m <= d.mast_height_m,
         format!("{blanket_h:.1} m blanket + {:.1} m clearance on a {:.0} m mast", d.blanket_ground_clearance_m, d.mast_height_m),
     );
+    // Vertical blankets only work where the Sun stays low. At the equinox
+    // the noon Sun is (90 - |latitude|) degrees above the horizon.
+    let lat = crate::lava_tube::latitude(d);
+    let noon_sun = 90.0 - lat.abs();
+    p.spec("Highest Sun at the site", noon_sun, "deg", "90 - |latitude| (at the equinox)");
+    p.check(
+        "Vertical blankets suit the site",
+        noon_sun <= 10.0,
+        if noon_sun <= 10.0 {
+            format!("the Sun stays within {noon_sun:.1} deg of the horizon, so it shines straight onto a vertical blanket")
+        } else {
+            format!("at {lat:.1} deg latitude the noon Sun is {noon_sun:.0} deg up, so a vertical blanket catches little light; use flat arrays that track the Sun")
+        },
+    );
     let n = d.mast_count as usize;
     for k in 0..n {
         let z = (k as f64 - (n as f64 - 1.0) / 2.0) * (d.blanket_width_m + 4.0);
@@ -314,11 +334,7 @@ pub fn fuel_cell_tanks(d: &BaseDesign) -> Part {
     let v_o2 = d.o2_kg / d.o2_density_kg_m3;
     p.spec("H2 gas volume", v_h2, "m3", "h2_kg / H2 density at storage pressure");
     p.spec("O2 gas volume", v_o2, "m3", "o2_kg / O2 density at storage pressure");
-    p.check(
-        "Gas volume matches sheet 07",
-        (v_h2 + v_o2 - 2.61).abs() < 0.03,
-        format!("{:.2} m3 (sheet: 2.61 m3)", v_h2 + v_o2),
-    );
+    p.spec("Total gas volume", v_h2 + v_o2, "m3", "sheet 07 has 2.61 m3 for its 17.27 kg of H2");
     let mut wall_mass = 0.0;
     let mut x = 0.0;
     let mut longest = 0.0_f64;
@@ -346,6 +362,17 @@ pub fn fuel_cell_tanks(d: &BaseDesign) -> Part {
         "wall volume x fibre density. Hoop stress only, so this is a lower bound (liners, end bosses and helical wraps add more)",
     );
     p.spec("Sheet 07 tank mass", 1.45 * (d.h2_kg + d.o2_kg), "kg", "1.45 x gas mass, the sheet's rule");
+    // Hydrogen burned per hour of darkness at the sheet's life-safety load.
+    let s = astra_core::base::BaseSpecs::spreadsheet_design();
+    let kg_per_h = s.critical_load_w * s.h2_tank_kg / s.rfc_capacity_wh();
+    let night = crate::lava_tube::night_hours(d);
+    p.spec("Longest darkness at the site", night, "h", "site_darkness_h on the surface; half a synodic month in a lava tube");
+    p.spec("H2 needed for that darkness", kg_per_h * night, "kg", "critical load x hours / (hydrogen energy x 65% fuel cell efficiency)");
+    p.check(
+        "Fuel cell lasts through the longest darkness",
+        d.h2_kg * 1.005 >= kg_per_h * night,
+        format!("{:.0} h of power from {:.2} kg of H2; the site's darkness is {night:.0} h", d.h2_kg / kg_per_h, d.h2_kg),
+    );
     p.piece("tank cradle", Mesh::cuboid(x + 0.2, 0.1, longest * 0.8).translated([x / 2.0 - r - 0.1, 0.05, 0.0]), METAL);
     p.piece("RFC stacks (size not in sheet)", Mesh::cuboid(1.0, 0.8, 0.8).translated([x + 0.6, 0.4, 0.0]), GOLD);
     p
@@ -400,7 +427,28 @@ pub fn comms(d: &BaseDesign) -> Part {
     let mut p = Part::new("Comms mast and laser terminal", "comms", [-7.0, 0.0, 8.0]);
     let mast = 4.0;
     p.spec("Dish diameter", d.dish_diameter_m, "m", "dish_diameter_m");
-    p.spec("Dish pointing", 0.0, "deg up", "Earth stays within about 7 degrees of the horizon from the south pole, so the dish points almost sideways");
+    // Earth hangs almost still in the lunar sky, over the point at 0 N 0 E.
+    // Its height above the horizon is 90 deg minus the arc from that point.
+    let (lat, lon) = if d.in_lava_tube() {
+        let pit = crate::lava_tube::pit_for(d).0;
+        (pit.lat_deg, pit.lon_deg)
+    } else {
+        (d.site_latitude_deg, 0.0)
+    };
+    let arc = (lat.to_radians().cos() * lon.to_radians().cos()).clamp(-1.0, 1.0).acos().to_degrees();
+    let earth_up = 90.0 - arc;
+    p.spec("Earth above the horizon", earth_up, "deg", "90 - arc from the point under Earth (0 N, 0 E); it wobbles about 7 deg (libration)");
+    p.check(
+        "Earth is in view for direct radio",
+        earth_up > -6.0,
+        if earth_up > 7.0 {
+            format!("Earth is {earth_up:.0} deg up all month (it rocks by about 7 deg)")
+        } else if earth_up > -6.0 {
+            format!("Earth is {earth_up:.1} deg up and rocks by about 7 deg, so it dips below the horizon part of each month; plan a relay or a tall mast")
+        } else {
+            format!("Earth is {:.0} deg below the horizon: this is the far side, so every message needs a relay satellite", -earth_up)
+        },
+    );
     p.piece("mast", Mesh::cylinder(0.08, mast).translated([0.0, mast / 2.0, 0.0]), METAL);
     p.piece("dish", Mesh::cone(d.dish_diameter_m / 2.0, 0.25).rotated('x', -90.0).translated([0.0, mast, -0.1]), WHITE);
     p.piece("laser terminal", Mesh::cuboid(0.4, 0.4, 0.4).translated([0.0, mast - 0.8, 0.0]), GOLD);
@@ -452,6 +500,16 @@ pub fn ground(size: f64) -> Part {
     p
 }
 
+/// Round ground with a hole for a pit, see-through so the cave shows.
+pub fn ground_with_pit(size: f64, hole_radius: f64) -> Part {
+    let mut p = Part::new("Ground", "ground", [0.0, 0.0, 0.0]);
+    p.own_footprint = false;
+    let outer = size / 2.0;
+    let ring = Mesh::ring(&[(hole_radius, -0.2), (outer, -0.2), (outer, 0.0), (hole_radius, 0.0)]);
+    p.piece("regolith", ring, REGOLITH_SEE_THROUGH);
+    p
+}
+
 /// The whole base, every part placed.
 pub struct Base {
     pub design: BaseDesign,
@@ -462,10 +520,18 @@ pub struct Base {
 }
 
 pub fn build_base(d: &BaseDesign) -> Base {
-    let (hab, h) = habitat(d);
-    let mut parts = vec![
-        hab,
-        berm(d, h),
+    use crate::lava_tube;
+    let tube = d.in_lava_tube();
+    let (hab, mut h) = habitat(d);
+    if tube {
+        // The cave roof does the shielding, so there is no regolith cover.
+        h.berm_thickness = 0.0;
+    }
+    let mut parts = vec![hab];
+    if !tube {
+        parts.push(berm(d, h));
+    }
+    parts.extend([
         airlock(d, h),
         greenhouse(d, h),
         solar_tower(d),
@@ -479,19 +545,54 @@ pub fn build_base(d: &BaseDesign) -> Base {
         comms(d),
         rover(),
         lander(d),
-    ];
-    // Every free-standing part must clear the regolith cover, and no two may overlap.
+    ]);
     let mut site_checks = vec![];
-    let fp: Vec<_> = parts.iter().map(|p| (p.name, p.own_footprint, p.footprint())).collect();
-    for (name, own, (lo, hi)) in &fp {
-        if !own {
+
+    let (pit, pit_check) = lava_tube::pit_for(d);
+    if tube {
+        site_checks.extend(pit_check);
+        // Living, storage and power parts go into the cave; parts that need
+        // the sky (sunlight, cold space for radiators, Earth for the dish) or
+        // that work the regolith stay on the surface beside the pit.
+        const CAVE: [&str; 7] = ["habitat", "airlock", "greenhouse", "fuel_cell_tanks", "battery", "flywheel", "isru_plant"];
+        let max_x = parts
+            .iter()
+            .filter(|p| CAVE.contains(&p.slug))
+            .map(|p| p.footprint().1[0])
+            .fold(f64::NEG_INFINITY, f64::max);
+        let shift_x = -(pit.radius() + 5.0 + max_x);
+        let floor = pit.floor_depth();
+        let beside = pit.funnel_radius() + 20.0;
+        for p in parts.iter_mut() {
+            if CAVE.contains(&p.slug) {
+                p.position = [p.position[0] + shift_x, p.position[1] - floor, p.position[2]];
+            } else if p.slug == "solar_tower" {
+                p.position[2] = -(pit.funnel_radius() + d.tower_distance_m);
+            } else if ["radiators", "comms", "rover", "excavator"].contains(&p.slug) {
+                p.position[2] += beside;
+            }
+        }
+        let fits: Vec<Check> = parts.iter().filter(|p| CAVE.contains(&p.slug)).map(|p| lava_tube::fit_check(d, &pit, p)).collect();
+        site_checks.extend(fits);
+        parts.retain(|p| p.slug != "power_cable");
+        parts.push(lava_tube::cable_route(d, &pit, shift_x, h.radius));
+        parts.push(lava_tube::pit_part(d, &pit));
+        parts.push(lava_tube::lift_part(&pit));
+    }
+
+    // Every free-standing part must clear the habitat (and its regolith
+    // cover), and no two parts on the same level may overlap.
+    let centre = parts[0].position;
+    let fp: Vec<_> = parts.iter().map(|p| (p.name, p.own_footprint, p.footprint(), p.position[1])).collect();
+    for (name, own, (lo, hi), y) in &fp {
+        if !own || (y - centre[1]).abs() > 5.0 {
             continue;
         }
-        let nearest_x = 0.0_f64.clamp(lo[0], hi[0]);
-        let nearest_z = 0.0_f64.clamp(lo[1], hi[1]);
+        let nearest_x = centre[0].clamp(lo[0], hi[0]) - centre[0];
+        let nearest_z = centre[2].clamp(lo[1], hi[1]) - centre[2];
         let gap = nearest_x.hypot(nearest_z) - (h.radius + h.berm_thickness);
         site_checks.push(Check {
-            label: format!("{name} clears the regolith cover"),
+            label: if tube { format!("{name} clears the habitat") } else { format!("{name} clears the regolith cover") },
             ok: gap >= 1.0,
             detail: format!("{gap:.1} m gap"),
         });
@@ -499,7 +600,7 @@ pub fn build_base(d: &BaseDesign) -> Base {
     for i in 0..fp.len() {
         for j in i + 1..fp.len() {
             let (a, b) = (&fp[i], &fp[j]);
-            if !a.1 || !b.1 {
+            if !a.1 || !b.1 || (a.3 - b.3).abs() > 5.0 {
                 continue;
             }
             let overlap = a.2 .0[0] < b.2 .1[0] && b.2 .0[0] < a.2 .1[0] && a.2 .0[1] < b.2 .1[1] && b.2 .0[1] < a.2 .1[1];
@@ -509,7 +610,7 @@ pub fn build_base(d: &BaseDesign) -> Base {
         }
     }
     let span = 2.0 * (d.lander_distance_m.max(d.tower_distance_m) + 60.0);
-    parts.insert(0, ground(span));
+    parts.insert(0, if tube { ground_with_pit(span, pit.funnel_radius()) } else { ground(span) });
     Base { design: d.clone(), habitat: h, parts, site_checks }
 }
 

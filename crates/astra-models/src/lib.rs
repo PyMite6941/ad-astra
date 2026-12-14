@@ -7,12 +7,14 @@
 //! - `mesh`: triangle meshes from simple shapes, with volume and watertight checks
 //! - `design`: the design numbers, with their sources
 //! - `parts`: each part sized from the numbers, with its checks
+//! - `lava_tube`: real lunar pits and the cave beyond one, for a base underground
 //! - `export`: `.glb` and `.obj` writers
 //! - `render`: a tiny software renderer for preview pictures
 //! - `report`: the Markdown spec sheet
 
 pub mod design;
 pub mod export;
+pub mod lava_tube;
 pub mod mesh;
 pub mod parts;
 pub mod render;

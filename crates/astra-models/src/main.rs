@@ -49,9 +49,23 @@ fn main() {
         alone.position = [0.0, 0.0, 0.0];
         std::fs::write(out.join("parts").join(format!("{}.glb", p.slug)), export::to_glb(&[&alone])).unwrap();
     }
-    let site = Camera { eye: [34.0, 24.0, 30.0], target: [0.0, 3.0, -14.0], fov_deg: 55.0 };
+    let (site, close) = if design.in_lava_tube() {
+        // Look down into the pit and along the cave; the rock is drawn
+        // see-through so the base inside shows.
+        let hab = base.part("habitat").map(|p| p.position).unwrap_or([0.0; 3]);
+        let pit = astra_models::lava_tube::pit_for(&design).0;
+        let floor = pit.floor_depth();
+        (
+            Camera { eye: [95.0, 35.0, 150.0], target: [hab[0] * 0.5, -floor * 0.7, 0.0], fov_deg: 50.0 },
+            Camera { eye: [hab[0] + 30.0, -floor + 9.0, 14.0], target: [hab[0] + 2.0, -floor + 3.0, 2.0], fov_deg: 60.0 },
+        )
+    } else {
+        (
+            Camera { eye: [34.0, 24.0, 30.0], target: [0.0, 3.0, -14.0], fov_deg: 55.0 },
+            Camera { eye: [11.0, 7.0, 14.0], target: [0.0, 2.5, 2.0], fov_deg: 50.0 },
+        )
+    };
     std::fs::write(out.join("preview_site.png"), render_png(&all, site, 1200, 750)).unwrap();
-    let close = Camera { eye: [11.0, 7.0, 14.0], target: [0.0, 2.5, 2.0], fov_deg: 50.0 };
     std::fs::write(out.join("preview_habitat.png"), render_png(&all, close, 1200, 750)).unwrap();
     let sheet = report::spec_sheet(&base);
     std::fs::write(out.join("spec_sheet.md"), &sheet).unwrap();
