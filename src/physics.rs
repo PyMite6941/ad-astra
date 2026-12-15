@@ -33,7 +33,8 @@ fn setup_physics(
     // A capsule dropped from 12 m, a little off the top of the dome (which
     // is about 7.3 m high with its cover), so it lands and rolls off. Under
     // lunar gravity the 4.7 m fall takes about 2.4 s (t = sqrt(2h/g)),
-    // instead of about 1 s on Earth.
+    // instead of about 1 s on Earth. With the base in a lava tube there is a
+    // pit here instead: the capsule falls 137 m to its floor in about 13 s.
     commands.spawn((
         RigidBody::Dynamic,
         Collider::capsule(0.5, 2.0),

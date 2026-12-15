@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 
 pub fn spec_sheet(base: &Base) -> String {
     let mut s = String::from("# Moon base spec sheet\n\nMade by `cargo run -p astra-models`. Every number below is worked out from the design settings at the end.\n\n");
+    let (name, what, _, _) = crate::SCENARIOS[base.design.scenario()];
+    let _ = writeln!(s, "**Scenario:** {name} ({what}).\n");
     let checks = base.all_checks();
     let failed: Vec<_> = checks.iter().filter(|(_, c)| !c.ok).collect();
     let _ = writeln!(s, "**Checks:** {} of {} pass.\n", checks.len() - failed.len(), checks.len());

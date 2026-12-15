@@ -107,7 +107,65 @@ pub struct BaseDesign {
     /// Starship HLS outer size. Sheet 11: 9 m wide, 50 to 52 m tall.
     pub lander_diameter_m: f64,
     pub lander_height_m: f64,
+
+    // ---- site and lava tubes ----
+    /// Latitude of the team's surface site (degrees, south is negative).
+    /// The Shackleton to de Gerlache connecting ridge is at about 89.5 S.
+    pub site_latitude_deg: f64,
+    /// Longest darkness the fuel cell must cover at the surface site (h).
+    /// Sheet 07: 108 h.
+    pub site_darkness_h: f64,
+    /// 0 builds the base on the surface at the team's site. 1 puts it
+    /// inside a real lava tube, entered through the pit chosen below.
+    pub lava_tube: f64,
+    /// Which measured pit: 1 Mare Tranquillitatis, 2 Marius Hills,
+    /// 3 Mare Ingenii (NASA LRO camera Pits Atlas). See lava_tube.rs.
+    pub pit: f64,
+    /// Width of the open cave under the pit. Carrer et al. 2024 (Nature
+    /// Astronomy) found a conduit at least 45 m wide under the Mare
+    /// Tranquillitatis pit, from orbital radar.
+    pub cave_width_m: f64,
+    /// Height of the cave. Nobody has measured it. ASSUMPTION: one third of
+    /// the width, the shape Blair et al. 2017 (Icarus) used for lunar tubes.
+    pub cave_height_m: f64,
+    /// How far the cave runs from the pit. Carrer et al. 2024: 30 to 80 m.
+    pub cave_length_m: f64,
+    /// Density of the basalt roof (kg/m^3). ASSUMPTION: about 3,000, typical
+    /// for mare basalt.
+    pub basalt_density_kg_m3: f64,
+    /// How far the tube's middle line swings sideways as it winds (m), and
+    /// the length of one full bend (m). Lava tubes and the sinuous rilles
+    /// left by collapsed ones wind like rivers. ASSUMPTION: no lunar tube's
+    /// path is mapped yet, so these are a gentle, river-like guess.
+    pub tube_meander_m: f64,
+    pub tube_meander_wavelength_m: f64,
+    /// How steeply the cave floor runs downhill, away from the pit (degrees).
+    /// Lava flowed downhill, so drained tubes slope. ASSUMPTION: mare plains
+    /// slope about 1 degree or less over long distances.
+    pub tube_slope_deg: f64,
+    /// Tube drawn past the part radar has seen (m), fainter. ASSUMPTION:
+    /// lunar tubes are thought to run for kilometres, but only the first
+    /// tens of metres of one have been measured.
+    pub tube_unmapped_m: f64,
+
+    // ---- craters ----
+    /// 0 draws flat ground. 1 covers the ground with craters and boulders,
+    /// with real crater shapes and the number of craters of each size that
+    /// old lunar ground actually has (see terrain.rs).
+    pub craters: f64,
+    /// Changes where the random craters and boulders land. The same number
+    /// always gives the same ground, so a test or a teammate can repeat it.
+    pub terrain_seed: f64,
 }
+
+/// The four scenarios the exporter and the 3D app can switch between:
+/// name, description, lava tube on, craters on.
+pub const SCENARIOS: [(&str, &str, bool, bool); 4] = [
+    ("neither", "flat ground, base on the surface", false, false),
+    ("craters", "cratered ground, base on the surface", false, true),
+    ("tube", "flat ground, base in a lava tube", true, false),
+    ("both", "cratered ground, base in a lava tube", true, true),
+];
 
 impl Default for BaseDesign {
     fn default() -> Self {
@@ -165,6 +223,21 @@ impl Default for BaseDesign {
             lander_distance_m: 1_000.0,
             lander_diameter_m: 9.0,
             lander_height_m: 50.0,
+
+            site_latitude_deg: -89.5,
+            site_darkness_h: 108.0,
+            lava_tube: 0.0,
+            pit: 1.0,
+            cave_width_m: 45.0,
+            cave_height_m: 15.0,
+            cave_length_m: 80.0,
+            basalt_density_kg_m3: 3_000.0,
+            tube_meander_m: 20.0,
+            tube_meander_wavelength_m: 500.0,
+            tube_slope_deg: 1.0,
+            tube_unmapped_m: 200.0,
+            craters: 0.0,
+            terrain_seed: 1.0,
         }
     }
 }
@@ -199,7 +272,39 @@ fields!(
     radiator_height_m, radiator_panel_count, grow_area_m2, tray_length_m, tray_width_m,
     tiers_per_rack, tier_spacing_m, battery_volume_m3, eclss_volume_m3, isru_volume_m3,
     flywheel_volume_m3, dish_diameter_m, lander_distance_m, lander_diameter_m, lander_height_m,
+    site_latitude_deg, site_darkness_h, lava_tube, pit, cave_width_m, cave_height_m, cave_length_m,
+    basalt_density_kg_m3, tube_meander_m, tube_meander_wavelength_m, tube_slope_deg, tube_unmapped_m,
+    craters, terrain_seed,
 );
+
+impl BaseDesign {
+    /// True when the base is built inside a lava tube.
+    pub fn in_lava_tube(&self) -> bool {
+        self.lava_tube >= 0.5
+    }
+
+    /// True when the ground is covered with craters.
+    pub fn has_craters(&self) -> bool {
+        self.craters >= 0.5
+    }
+
+    /// Which of the four SCENARIOS this design is (0 to 3).
+    pub fn scenario(&self) -> usize {
+        SCENARIOS.iter().position(|s| s.2 == self.in_lava_tube() && s.3 == self.has_craters()).unwrap_or(0)
+    }
+
+    /// The same design, switched to scenario `k` (0 to 3); every other
+    /// setting stays as it is.
+    pub fn with_scenario(&self, k: usize) -> Self {
+        let (_, _, tube, craters) = SCENARIOS[k % SCENARIOS.len()];
+        Self { lava_tube: tube as u8 as f64, craters: craters as u8 as f64, ..self.clone() }
+    }
+
+    /// The scenario number for a name like "craters" or "both".
+    pub fn scenario_named(name: &str) -> Option<usize> {
+        SCENARIOS.iter().position(|s| s.0 == name)
+    }
+}
 
 impl BaseDesign {
     /// Starts from the defaults and applies a design file: one
@@ -243,6 +348,19 @@ mod tests {
         let err = BaseDesign::from_text("habitat_diamter_m = 8").unwrap_err();
         assert!(err.contains("unknown setting"));
         assert!(BaseDesign::from_text("crew = four").is_err());
+    }
+
+    #[test]
+    fn scenarios_switch_only_the_tube_and_the_craters() {
+        let d = BaseDesign { crew: 6.0, ..BaseDesign::default() };
+        for k in 0..4 {
+            let s = d.with_scenario(k);
+            assert_eq!(s.scenario(), k);
+            assert_eq!(s.crew, 6.0);
+            assert_eq!(BaseDesign::scenario_named(SCENARIOS[k].0), Some(k));
+        }
+        assert_eq!(BaseDesign::default().scenario(), 0);
+        assert_eq!(BaseDesign::scenario_named("volcano"), None);
     }
 
     #[test]

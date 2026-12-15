@@ -4,9 +4,13 @@
 //! you see in the app is exactly what the exporter writes and what the tests
 //! check. Edit designs/default.txt while the app is running and press R to
 //! rebuild the base from the new numbers.
+//!
+//! Press T to step through the four scenarios (flat ground, craters, lava
+//! tube, both), or 1 to 4 to pick one. A scenario only switches the lava
+//! tube and the craters on or off; every other number stays the same.
 
 use astra_models::mesh::Mesh as ModelMesh;
-use astra_models::{build_base, BaseDesign};
+use astra_models::{build_base, BaseDesign, SCENARIOS};
 use avian3d::prelude::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -19,13 +23,26 @@ pub struct BaseScenePlugin;
 
 impl Plugin for BaseScenePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_base).add_systems(Update, reload_on_r);
+        app.insert_resource(BaseFocus(Vec3::new(0.0, 3.0, -6.0), 45.0))
+            .insert_resource(Scenario(None))
+            .add_systems(Startup, spawn_base)
+            .add_systems(Update, (reload_on_key, aim_camera));
     }
 }
 
 /// Marks everything that belongs to the base, so a reload can remove it.
 #[derive(Component)]
 pub struct BaseEntity;
+
+/// Where the camera should look, and from how far: the habitat, which is
+/// 125 m down in the cave when the base is in a lava tube.
+#[derive(Resource)]
+pub struct BaseFocus(pub Vec3, pub f32);
+
+/// The scenario picked with T or 1-4, or None to use the design file's own
+/// `lava_tube` and `craters` settings.
+#[derive(Resource)]
+pub struct Scenario(pub Option<usize>);
 
 /// The line of text in the top corner.
 #[derive(Component)]
@@ -67,9 +84,14 @@ fn spawn_base(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    scenario: Res<Scenario>,
 ) {
-    let (design, source) = load_design();
+    let (mut design, source) = load_design();
+    if let Some(k) = scenario.0 {
+        design = design.with_scenario(k);
+    }
     let base = build_base(&design);
+    let (scenario_name, scenario_what, _, _) = SCENARIOS[design.scenario()];
 
     for part in &base.parts {
         let [x, y, z] = part.position.map(|v| v as f32);
@@ -94,13 +116,21 @@ fn spawn_base(
                 Name::new(format!("{} / {}", part.name, piece.name)),
                 BaseEntity,
             ));
-            // The ground and the regolith cover are solid to the physics, so
-            // the falling capsule lands on them.
-            if part.slug == "ground" || part.slug == "regolith_cover" {
+            // The ground, the regolith cover, the pit's rock and the fallen
+            // blocks are solid to the physics, so the falling capsule lands
+            // on them. The cave's open space is not.
+            let solid = matches!(part.slug, "ground" | "regolith_cover")
+                || (part.slug == "lava_pit" && !matches!(piece.name.as_str(), "cave space" | "unmapped tube"));
+            if solid {
                 e.insert((RigidBody::Static, to_collider(&piece.mesh)));
             }
         }
     }
+
+    // Point the camera at the habitat (down in the cave for a lava tube).
+    let hab = base.part("habitat").map(|p| p.position).unwrap_or([0.0; 3]).map(|v| v as f32);
+    let in_tube = design.in_lava_tube();
+    commands.insert_resource(BaseFocus(Vec3::new(hab[0], hab[1] + 3.0, hab[2] - if in_tube { 0.0 } else { 6.0 }), if in_tube { 70.0 } else { 45.0 }));
 
     let checks = base.all_checks();
     let passed = checks.iter().filter(|(_, c)| c.ok).count();
@@ -109,7 +139,9 @@ fn spawn_base(
     }
     commands.spawn((
         Text::new(format!(
-            "{source}\nChecks: {passed} of {} pass\nR: reload the design file   Drag: orbit   Right-drag: pan   Scroll: zoom",
+            "{source}\nScenario: {scenario_name} ({scenario_what})\nChecks: {passed} of {} pass\n\
+             T: next scenario   1-4: neither / craters / tube / both   R: reload the design file\n\
+             Drag: orbit   Right-drag: pan   Scroll: zoom",
             checks.len()
         )),
         TextFont { font_size: FontSize::Px(16.0), ..default() },
@@ -119,18 +151,39 @@ fn spawn_base(
     ));
 }
 
-fn reload_on_r(
+/// R reloads the design file; T and 1-4 switch the scenario. Either way
+/// the old base is removed and a new one built.
+fn reload_on_key(
     keys: Res<ButtonInput<KeyCode>>,
     old: Query<Entity, With<BaseEntity>>,
     mut commands: Commands,
     meshes: ResMut<Assets<Mesh>>,
     materials: ResMut<Assets<StandardMaterial>>,
+    mut scenario: ResMut<Scenario>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyR) {
+    let picks = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+    if let Some(k) = picks.iter().position(|key| keys.just_pressed(*key)) {
+        scenario.0 = Some(k);
+    } else if keys.just_pressed(KeyCode::KeyT) {
+        // Start from whatever is showing now, then go to the next one.
+        let now = scenario.0.unwrap_or_else(|| load_design().0.scenario());
+        scenario.0 = Some((now + 1) % SCENARIOS.len());
+    } else if !keys.just_pressed(KeyCode::KeyR) {
         return;
     }
     for e in &old {
         commands.entity(e).despawn();
     }
-    spawn_base(commands, meshes, materials);
+    spawn_base(commands, meshes, materials, scenario.into());
+}
+
+/// Moves the orbit camera smoothly to the base whenever it is rebuilt.
+fn aim_camera(focus: Res<BaseFocus>, mut cams: Query<&mut bevy_panorbit_camera::PanOrbitCamera>) {
+    if !focus.is_changed() {
+        return;
+    }
+    for mut cam in &mut cams {
+        cam.target_focus = focus.0;
+        cam.target_radius = focus.1;
+    }
 }
