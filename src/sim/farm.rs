@@ -85,6 +85,8 @@ pub struct CropRates {
     pub water_transpired_kg_day: f64,
     /// Water actually used up (in harvested tissue + unrecovered transpiration).
     pub water_consumed_kg_day: f64,
+    /// Inedible dry biomass left after harvest (stems, leaves, roots).
+    pub inedible_dry_kg_day: f64,
 }
 
 pub fn rates_per_m2(c: &Crop, led_efficacy_umol_per_j: f64) -> CropRates {
@@ -105,6 +107,7 @@ pub fn rates_per_m2(c: &Crop, led_efficacy_umol_per_j: f64) -> CropRates {
         co2_kg_day: total_dry * CO2_PER_DRY,
         water_transpired_kg_day: c.transpiration_l_m2_day,
         water_consumed_kg_day: water_in_tissue + c.transpiration_l_m2_day * (1.0 - TRANSPIRATION_RECOVERY),
+        inedible_dry_kg_day: total_dry - edible_dry,
     }
 }
 

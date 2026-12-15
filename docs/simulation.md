@@ -67,9 +67,10 @@ Select or **visit** a base. The tabs:
 |---|---|
 | Overview | local gravity, mass and weight, ground force, pressurised volume, Sun elevation, power and battery, cabin pressure, O₂ and CO₂ partial pressures against their limits, UV dose, and every store's level |
 | Structure | every part's mass, the load it carries, ground force, bearing pressure, factor of safety (strength and Euler buckling), wall tension in pressurised parts, and UV per year |
-| Oxygen | each life-support machine's production and consumption, plus hourly charts of cabin O₂ and CO₂, the O₂ tank and water |
+| Oxygen | each oxygen source's cost per kg (algae reactors included), the cheapest mix, each life-support machine's production and consumption, plus hourly charts of cabin O₂ and CO₂, the O₂ tank and water |
 | Power | generation over one solar day from the real Sun position, and the battery charge (hourly, live) |
 | Farm | crop yield, light, water, LED energy and O₂ from each grow area, plus a calculator for "how much space do I need" |
+| Plan | the life-support planner: how much of each machine, crop and algae to use so the crew gets its O₂, its CO₂ removed and the share of food you choose, at the least power or water. ✔ marks what is already built; the rest are suggestions |
 | Log | the base's event log |
 
 Warnings appear at the top in orange. The structural and power report is worked out when the base is deployed. Click **re-analyse** to redo it for the current Sun position (for example, after warping to another season).

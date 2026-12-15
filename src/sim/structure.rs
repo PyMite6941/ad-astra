@@ -93,6 +93,11 @@ pub enum PartFunction {
     Farm { crop: String, led_efficacy_umol_per_j: f64 },
     /// Crew capsule / payload with seats but no pressure-vessel analysis.
     Payload { crew: u32 },
+    /// Algae under LEDs: CO₂ + H₂O → biomass + O₂. Lit area = the X × Z footprint.
+    /// See bio.rs for the light model.
+    Photobioreactor { ppfd: f64, photoperiod_h: f64, led_efficacy_umol_per_j: f64, photons_per_o2: f64, absorbed_fraction: f64 },
+    /// Aerobic bacteria break down inedible crop biomass: biomass + O₂ → CO₂ + H₂O.
+    WasteBioreactor { kg_per_day: f64, degradable_fraction: f64, kwh_per_kg: f64 },
 }
 
 impl PartFunction {
@@ -114,6 +119,8 @@ impl PartFunction {
             PartFunction::CO2Scrubber { .. } => "CO₂ scrubber",
             PartFunction::Farm { .. } => "Farm",
             PartFunction::Payload { .. } => "Payload / capsule",
+            PartFunction::Photobioreactor { .. } => "Algae photobioreactor",
+            PartFunction::WasteBioreactor { .. } => "Waste bioreactor",
         }
     }
 
@@ -143,6 +150,15 @@ impl PartFunction {
             PartFunction::CO2Scrubber { kg_co2_per_day: 6.0, kwh_per_kg_co2: 1.0 },
             PartFunction::Farm { crop: "lettuce".into(), led_efficacy_umol_per_j: 2.7 },
             PartFunction::Payload { crew: 0 },
+            // Light model and confidence of each default: see bio.rs.
+            PartFunction::Photobioreactor {
+                ppfd: super::bio::DEFAULT_PPFD,
+                photoperiod_h: super::bio::DEFAULT_PHOTOPERIOD_H,
+                led_efficacy_umol_per_j: 2.7,
+                photons_per_o2: super::bio::DEFAULT_PHOTONS_PER_O2,
+                absorbed_fraction: super::bio::DEFAULT_ABSORBED,
+            },
+            PartFunction::WasteBioreactor { kg_per_day: 2.0, degradable_fraction: super::bio::DEFAULT_DEGRADABLE, kwh_per_kg: super::bio::DEFAULT_BIOREACTOR_KWH_PER_KG },
         ]
     }
 }

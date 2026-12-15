@@ -37,7 +37,7 @@ The new part becomes the selection, so you can build a stack by clicking parts o
 | Structure | Beam, Floor plate, Landing leg, Nose cone, Regolith berm |
 | Propulsion | Engine, Propellant tank, Small propellant tank |
 | Power | Solar panel, Sun-tracking solar tower, Battery, Fission reactor, RTG |
-| Life support | Habitat module, Crew capsule, Greenhouse dome, Grow bed, CO₂ scrubber, Electrolyzer, Sabatier reactor, MOXIE O₂ maker, Ice miner |
+| Life support | Habitat module, Crew capsule, Greenhouse dome, Grow bed, Algae photobioreactor, Waste bioreactor, CO₂ scrubber, Electrolyzer, Sabatier reactor, MOXIE O₂ maker, Ice miner |
 | Storage | O₂, N₂, Water, H₂, CH₄ and CO₂ tanks, Food store |
 
 Catalog parts come ready to use: shape, size, material, wall thickness and function are already set. **Tank capacities are computed from the tank's inside volume**, so a catalog tank is never over-full. The numbers come from the presets and the Function defaults; [How it works](HOW-IT-WORKS.md) gives their sources. Treat them as starting points and edit them.

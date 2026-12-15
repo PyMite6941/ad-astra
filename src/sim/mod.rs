@@ -23,3 +23,6 @@ pub mod presets;
 pub mod world;
 pub mod bundle;
 pub mod catalog;
+pub mod bio;
+pub mod optimize;
+pub mod planner;

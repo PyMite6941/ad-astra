@@ -28,6 +28,7 @@ pub enum BaseTab {
     Oxygen,
     Power,
     Farm,
+    Plan,
     Log,
 }
 
@@ -57,6 +58,11 @@ pub struct UiMemory {
     load_msg: String,
     attach: Attach,
     add_category: usize,
+    /// Planner tab: share of the crew's food to grow, %.
+    plan_food_pct: f64,
+    /// Planner tab: grow area allowed, m² (None = what the design has).
+    plan_area: Option<f64>,
+    plan_min_water: bool,
 }
 
 impl Default for UiMemory {
@@ -80,6 +86,9 @@ impl Default for UiMemory {
             load_msg: String::new(),
             attach: Attach::Top,
             add_category: 1,
+            plan_food_pct: 0.0,
+            plan_area: None,
+            plan_min_water: false,
         }
     }
 }
@@ -515,6 +524,7 @@ fn base_panel(ui: &mut egui::Ui, b: &mut BaseSim, mem: &mut UiMemory, t: f64, vs
             (BaseTab::Oxygen, "Oxygen"),
             (BaseTab::Power, "Power"),
             (BaseTab::Farm, "Farm"),
+            (BaseTab::Plan, "Plan"),
             (BaseTab::Log, "Log"),
         ] {
             ui.selectable_value(&mut mem.base_tab, tab, name);
@@ -531,6 +541,7 @@ fn base_panel(ui: &mut egui::Ui, b: &mut BaseSim, mem: &mut UiMemory, t: f64, vs
         BaseTab::Oxygen => base_oxygen(ui, b, &rep),
         BaseTab::Power => base_power(ui, b, &rep),
         BaseTab::Farm => base_farm(ui, &rep, mem),
+        BaseTab::Plan => base_plan(ui, &rep, mem),
         BaseTab::Log => {
             for (et, msg) in b.events.iter().rev().take(60) {
                 ui.monospace(format!("{}  {msg}", fmt_duration(et - t)));
@@ -717,6 +728,90 @@ fn base_power(ui: &mut egui::Ui, b: &BaseSim, rep: &BaseReport) {
     sparkline(ui, "Generation over one solar day (from the real Sun position)", &curve, "kW", egui::Color32::from_rgb(255, 220, 90));
     let soc: Vec<f64> = b.history.iter().map(|h| h.soc * 100.0).collect();
     sparkline(ui, "Battery state of charge (hourly, live)", &soc, "%", egui::Color32::from_rgb(140, 255, 140));
+}
+
+/// Life-support planner: the linear programme in sim/planner.rs, re-solved every
+/// frame (it is tiny) so the sliders answer immediately.
+fn base_plan(ui: &mut egui::Ui, rep: &BaseReport, mem: &mut UiMemory) {
+    use ad_astra::sim::planner::{self, Goal, NoPlan};
+    ui.label(egui::RichText::new("Life-support planner").strong());
+    ui.label(
+        egui::RichText::new(
+            "Finds how much of each option to use so the crew gets its oxygen, its CO₂ removed and the food you choose, \
+             at the lowest power (or water). Exact optimum of a linear programme. ✔ = already built; the rest are suggestions.",
+        )
+        .small()
+        .weak(),
+    );
+    let mut needs = rep.plan_needs.clone();
+    ui.horizontal(|ui| {
+        ui.label("Goal");
+        ui.radio_value(&mut mem.plan_min_water, false, "least power");
+        ui.radio_value(&mut mem.plan_min_water, true, "least water");
+    });
+    ui.horizontal(|ui| {
+        ui.label("Food grown at the base");
+        ui.add(egui::Slider::new(&mut mem.plan_food_pct, 0.0..=100.0).suffix(" %"));
+    });
+    needs.kcal_day = rep.crew as f64 * ad_astra::sim::base::KCAL_PER_CREW_DAY * mem.plan_food_pct / 100.0;
+    ui.horizontal(|ui| {
+        ui.label("Grow area allowed");
+        let mut a = mem.plan_area.unwrap_or(needs.max_area_m2);
+        if ui.add(egui::DragValue::new(&mut a).speed(1.0).range(0.0..=1e6).suffix(" m²")).changed() {
+            mem.plan_area = Some(a);
+        }
+        if mem.plan_area.is_some() && ui.small_button("use design's").clicked() {
+            mem.plan_area = None;
+        }
+        needs.max_area_m2 = a;
+    });
+    ui.monospace(format!(
+        "Needs: O₂ {:.2} kg/day · CO₂ removal {:.2} kg/day · food {:.0} kcal/day · power budget {:.2} kW",
+        needs.o2_kg_day, needs.co2_kg_day, needs.kcal_day, needs.power_budget_kw
+    ));
+    ui.separator();
+    let goal = if mem.plan_min_water { Goal::MinWater } else { Goal::MinPower };
+    match planner::plan(&rep.plan_options, &needs, goal) {
+        Ok(p) => {
+            egui::Grid::new("plan").num_columns(6).striped(true).show(ui, |ui| {
+                for h in ["Option", "Use", "Power kW", "O₂ kg/d", "CO₂ kg/d", "kcal/d"] {
+                    ui.label(egui::RichText::new(h).strong());
+                }
+                ui.end_row();
+                for (o, x) in rep.plan_options.iter().zip(&p.units) {
+                    if *x <= 1e-6 {
+                        continue;
+                    }
+                    ui.label(format!("{}{}", if o.installed { "✔ " } else { "" }, o.name));
+                    ui.monospace(format!("{:.2} {}", x, o.unit));
+                    ui.monospace(format!("{:.2}", o.per_unit.power_kw * x));
+                    ui.monospace(format!("{:+.2}", o.per_unit.o2_kg * x));
+                    ui.monospace(format!("{:+.2}", o.per_unit.co2_removed_kg * x));
+                    ui.monospace(format!("{:.0}", o.per_unit.kcal * x));
+                    ui.end_row();
+                }
+            });
+            let t = &p.totals;
+            ui.monospace(format!(
+                "Total: {:.2} kW · water used {:.2} kg/day · grow area {:.1} m² · regolith {:.0} kg/day",
+                t.power_kw, t.water_kg, t.area_m2, t.regolith_kg
+            ));
+            if !p.within_power {
+                warn(ui, "No plan fits the base's average power surplus: this one ignores the budget. Add power or capacity.");
+            }
+            let missing: Vec<&str> = rep.plan_options.iter().zip(&p.units).filter(|(o, x)| !o.installed && **x > 1e-6).map(|(o, _)| o.name.as_str()).collect();
+            if !missing.is_empty() {
+                ui.label(egui::RichText::new(format!("To build this plan, add: {}", missing.join(", "))).small());
+            }
+        }
+        Err(NoPlan::NotEnoughCapacity) => warn(ui, "Not possible with these options: add oxygen or scrubber capacity, allow more grow area, or grow less food."),
+        Err(NoPlan::Unbounded) => warn(ui, "The optimiser found no lower limit (an option with negative cost) — check part settings."),
+    }
+    ui.label(
+        egui::RichText::new("Averages over a day, steady state: crops still need one growing cycle before their first harvest. Algae numbers rest on ASSUMED light use (see the part's settings).")
+            .small()
+            .weak(),
+    );
 }
 
 fn base_farm(ui: &mut egui::Ui, rep: &BaseReport, mem: &mut UiMemory) {
@@ -1102,6 +1197,15 @@ fn part_properties(ui: &mut egui::Ui, p: &mut Part) {
         if let PartFunction::Farm { .. } = p.function {
             row("Grow area", format!("{:.2} m²", p.footprint_area()));
         }
+        if let Some(r) = ad_astra::sim::base::algae_rates(&p.function) {
+            let a = p.footprint_area();
+            row("Lit area (X×Z)", format!("{a:.2} m²"));
+            row("O₂ made", format!("{:.2} kg/day", r.o2_kg_day * a));
+            row("CO₂ removed", format!("{:.2} kg/day", r.co2_kg_day * a));
+            row("Food (dry)", format!("{:.2} kg/day · {:.0} kcal", r.biomass_kg_day * a, r.kcal_day * a));
+            row("LED power", format!("{:.2} kW while lit", r.led_w_while_lit * a / 1000.0));
+            row("Energy per kg O₂", format!("{:.0} kWh", ad_astra::sim::bio::algae_kwh_per_kg_o2(&r)));
+        }
     });
 }
 
@@ -1204,6 +1308,24 @@ fn function_fields(ui: &mut egui::Ui, f: &mut PartFunction) {
                 ui.label("Crew");
                 ui.add(egui::DragValue::new(crew).range(0..=100));
             });
+        }
+        PartFunction::Photobioreactor { ppfd, photoperiod_h, led_efficacy_umol_per_j, photons_per_o2, absorbed_fraction } => {
+            num(ui, "Light (PPFD)", ppfd, 10.0, 0.0..=3000.0, " µmol/m²/s");
+            num(ui, "Lit hours", photoperiod_h, 0.5, 0.0..=24.0, " h/day");
+            num(ui, "LED efficacy", led_efficacy_umol_per_j, 0.05, 0.5..=5.0, " µmol/J");
+            num(ui, "Photons per O₂", photons_per_o2, 0.5, 8.0..=100.0, "");
+            num(ui, "Light used (net)", absorbed_fraction, 0.01, 0.0..=1.0, "");
+            ui.label(
+                egui::RichText::new("8 photons per O₂ is the physical minimum; ~10 is a best case. \"Light used\" is an ASSUMPTION: set it from a real reactor's measured O₂ output.")
+                    .small()
+                    .weak(),
+            );
+        }
+        PartFunction::WasteBioreactor { kg_per_day, degradable_fraction, kwh_per_kg } => {
+            num(ui, "Capacity", kg_per_day, 0.1, 0.0..=1e5, " kg dry waste/day");
+            num(ui, "Degradable share", degradable_fraction, 0.01, 0.0..=1.0, "");
+            num(ui, "Energy", kwh_per_kg, 0.05, 0.0..=50.0, " kWh/kg");
+            ui.label(egui::RichText::new("Breaks down crop residue: uses 1.07 kg O₂ and returns 1.47 kg CO₂ per kg broken down. Defaults are ASSUMPTIONS.").small().weak());
         }
     }
 }

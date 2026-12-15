@@ -145,6 +145,18 @@ impl Design {
                 PartFunction::Farm { crop, .. } if super::farm::crop(crop).is_none() => {
                     errs.push(format!("{tag}: unknown crop '{crop}'."));
                 }
+                PartFunction::Photobioreactor { photons_per_o2, .. } if *photons_per_o2 < super::bio::QUANTUM_REQUIREMENT_MIN => {
+                    errs.push(format!("{tag}: at least 8 photons are needed per O₂ molecule (physical minimum)."));
+                }
+                PartFunction::Photobioreactor { absorbed_fraction, .. } if !(0.0..=1.0).contains(absorbed_fraction) => {
+                    errs.push(format!("{tag}: the absorbed light fraction must be 0–1."));
+                }
+                PartFunction::Photobioreactor { led_efficacy_umol_per_j, .. } if *led_efficacy_umol_per_j <= 0.0 => {
+                    errs.push(format!("{tag}: LED efficacy must be above 0."));
+                }
+                PartFunction::WasteBioreactor { degradable_fraction, .. } if !(0.0..=1.0).contains(degradable_fraction) => {
+                    errs.push(format!("{tag}: the degradable fraction must be 0–1."));
+                }
                 _ => {}
             }
         }

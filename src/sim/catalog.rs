@@ -219,6 +219,41 @@ pub fn catalog() -> Vec<CatalogItem> {
             make: || part(Shape::Block, [5.0, 0.4, 5.0], GREEN, "hdpe", Fill::Solid, PartFunction::Farm { crop: "lettuce".into(), led_efficacy_umol_per_j: 2.7 }, 0.0),
         },
         CatalogItem {
+            name: "Algae photobioreactor",
+            category: "Life support",
+            hint: "10 m² of algae under LEDs: makes O₂ and food, removes CO₂",
+            // 500 kg: culture water + LEDs + pumps (ASSUMPTION).
+            make: || part(
+                Shape::Block,
+                [4.0, 2.0, 2.5],
+                [70, 160, 90],
+                "polycarbonate",
+                shell(0.01),
+                PartFunction::Photobioreactor {
+                    ppfd: super::bio::DEFAULT_PPFD,
+                    photoperiod_h: super::bio::DEFAULT_PHOTOPERIOD_H,
+                    led_efficacy_umol_per_j: 2.7,
+                    photons_per_o2: super::bio::DEFAULT_PHOTONS_PER_O2,
+                    absorbed_fraction: super::bio::DEFAULT_ABSORBED,
+                },
+                500.0,
+            ),
+        },
+        CatalogItem {
+            name: "Waste bioreactor",
+            category: "Life support",
+            hint: "Bacteria turn crop waste back into CO₂ and water (uses O₂)",
+            make: || part(
+                Shape::Cylinder,
+                [2.0, 2.5, 2.0],
+                GREY,
+                "ss304",
+                shell(0.004),
+                PartFunction::WasteBioreactor { kg_per_day: 2.0, degradable_fraction: super::bio::DEFAULT_DEGRADABLE, kwh_per_kg: super::bio::DEFAULT_BIOREACTOR_KWH_PER_KG },
+                300.0,
+            ),
+        },
+        CatalogItem {
             name: "CO₂ scrubber",
             category: "Life support",
             hint: "Removes 6 kg CO₂/day from cabin air",

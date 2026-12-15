@@ -22,7 +22,9 @@
 //! These are NOT a substitute for FEA: joints, openings, fatigue, thermal
 //! cycling and impacts are not modelled. The UI says so next to the numbers.
 
+use super::bio;
 use super::bodies::{BodyId, body};
+use super::planner::{Effects, Needs, PlanOption};
 use super::design::Design;
 use super::environment::{surface_gravity_at, surface_sun};
 use super::farm::{self, CropMix, CropRates};
@@ -159,6 +161,10 @@ pub struct O2Report {
 
 #[derive(Clone, Debug, Default)]
 pub struct BaseReport {
+    /// Inputs for the life-support planner (planner.rs). The UI solves it live,
+    /// so the user can change the needs without re-analysing.
+    pub plan_options: Vec<PlanOption>,
+    pub plan_needs: Needs,
     pub gravity: f64,
     pub total_mass_kg: f64,
     pub total_weight_n: f64,
@@ -359,6 +365,7 @@ pub fn analyze(design: &Design, body_id: BodyId, lat_deg: f64, lon_deg: f64, t: 
     rep.power = power_report(design, body_id, lat, lon, t);
     rep.farm = farm_report(design);
     rep.o2 = o2_report(design, body_id, &rep.power, &rep.farm);
+    (rep.plan_options, rep.plan_needs) = planner_inputs(design, &rep.power, &rep.o2);
     if rep.crew > 0 && rep.pressurised_volume_m3 <= 0.0 {
         rep.warnings.push("Crew but no pressurised Habitat volume.".into());
     }
@@ -510,6 +517,21 @@ fn o2_report(design: &Design, body_id: BodyId, power: &PowerReport, farm: &FarmR
             _ => {}
         }
     }
+    // Algae: all their energy is LED light; the O₂ comes from water bound into biomass.
+    for p in &design.parts {
+        if let Some(r) = algae_rates(&p.function) {
+            let area = p.footprint_area();
+            if r.o2_kg_day > 0.0 && area > 0.0 {
+                paths.push(O2Path {
+                    name: format!("{} (algae)", p.name),
+                    kwh_per_kg: bio::algae_kwh_per_kg_o2(&r),
+                    water_per_kg: bio::water_per_o2(),
+                    regolith_per_kg: 0.0,
+                    max_kg_day: r.o2_kg_day * area,
+                });
+            }
+        }
+    }
     if elec_cap > 0.0 {
         paths.push(O2Path {
             name: if has_sabatier { "Electrolysis of stored water (+ Sabatier recovery)".into() } else { "Electrolysis of stored water".into() },
@@ -524,6 +546,120 @@ fn o2_report(design: &Design, body_id: BodyId, power: &PowerReport, farm: &FarmR
     let budget = (power.avg_kw - power.base_load_kw - farm.led_kwh_day / 24.0).max(0.0);
     let plan = ls::optimise_o2(&paths, demand, budget, O2Objective::MinPower, 0.05);
     O2Report { demand_kg_day: demand, paths, plan, plants_kg_day: farm.o2_kg_day }
+}
+
+/// Per-m² algae rates for a photobioreactor part, or None for any other part.
+pub fn algae_rates(f: &PartFunction) -> Option<bio::AlgaeRates> {
+    match *f {
+        PartFunction::Photobioreactor { ppfd, photoperiod_h, led_efficacy_umol_per_j, photons_per_o2, absorbed_fraction } => {
+            Some(bio::algae_rates_per_m2(ppfd, photoperiod_h, led_efficacy_umol_per_j, photons_per_o2, absorbed_fraction))
+        }
+        _ => None,
+    }
+}
+
+/// Builds the planner's options from what the design has, plus every crop and
+/// algae as "could be built" options, and the crew's needs.
+fn planner_inputs(design: &Design, power: &PowerReport, o2: &O2Report) -> (Vec<PlanOption>, Needs) {
+    let mut opts = Vec::new();
+    // Machine O₂ paths (already worked out per kg O₂ by o2_report), except algae,
+    // which is added below per m² so it can also count its CO₂ removal.
+    for p in o2.paths.iter().filter(|p| !p.name.ends_with("(algae)")) {
+        opts.push(PlanOption {
+            name: p.name.clone(),
+            unit: "kg O₂/day",
+            per_unit: Effects { o2_kg: 1.0, water_kg: p.water_per_kg, power_kw: p.kwh_per_kg / 24.0, regolith_kg: p.regolith_per_kg, ..Default::default() },
+            max_units: p.max_kg_day,
+            installed: true,
+        });
+    }
+    for p in &design.parts {
+        if let PartFunction::CO2Scrubber { kg_co2_per_day, kwh_per_kg_co2 } = p.function {
+            opts.push(PlanOption {
+                name: p.name.clone(),
+                unit: "kg CO₂/day",
+                per_unit: Effects { co2_removed_kg: 1.0, power_kw: kwh_per_kg_co2 / 24.0, ..Default::default() },
+                max_units: kg_co2_per_day,
+                installed: true,
+            });
+        }
+    }
+    // With a waste bioreactor, bacteria turn the degradable part of the crop
+    // residue back into CO₂ (using O₂), so crops' net gas exchange shrinks.
+    let recycle = design.parts.iter().find_map(|p| match p.function {
+        PartFunction::WasteBioreactor { degradable_fraction, .. } => Some(degradable_fraction.clamp(0.0, 1.0)),
+        _ => None,
+    });
+    let mut efficacy = 2.7;
+    for p in &design.parts {
+        if let PartFunction::Farm { led_efficacy_umol_per_j, .. } = p.function {
+            efficacy = led_efficacy_umol_per_j;
+        }
+    }
+    let installed_crops: Vec<&str> = design
+        .parts
+        .iter()
+        .filter_map(|p| match &p.function {
+            PartFunction::Farm { crop, .. } => Some(crop.as_str()),
+            _ => None,
+        })
+        .collect();
+    for c in farm::CROPS {
+        let r = farm::rates_per_m2(c, efficacy);
+        let back = recycle.unwrap_or(0.0) * r.inedible_dry_kg_day / bio::CH2O; // mol CH₂O oxidised per m²
+        opts.push(PlanOption {
+            name: format!("{} (crop)", c.name),
+            unit: "m²",
+            per_unit: Effects {
+                o2_kg: r.o2_kg_day - back * molar::O2,
+                co2_removed_kg: r.co2_kg_day - back * molar::CO2,
+                kcal: r.kcal_day,
+                water_kg: r.water_consumed_kg_day,
+                power_kw: r.led_kwh_day / 24.0,
+                area_m2: 1.0,
+                ..Default::default()
+            },
+            max_units: f64::INFINITY,
+            installed: installed_crops.contains(&c.id),
+        });
+    }
+    // Algae: the design's own reactor settings, or the defaults if it has none.
+    let pbr = design.parts.iter().find_map(|p| algae_rates(&p.function));
+    let installed_algae = pbr.is_some();
+    let r = pbr.unwrap_or_else(|| {
+        bio::algae_rates_per_m2(bio::DEFAULT_PPFD, bio::DEFAULT_PHOTOPERIOD_H, efficacy, bio::DEFAULT_PHOTONS_PER_O2, bio::DEFAULT_ABSORBED)
+    });
+    opts.push(PlanOption {
+        name: "Algae photobioreactor".into(),
+        unit: "m²",
+        per_unit: Effects {
+            o2_kg: r.o2_kg_day,
+            co2_removed_kg: r.co2_kg_day,
+            kcal: r.kcal_day,
+            water_kg: r.water_kg_day,
+            power_kw: r.led_kwh_day / 24.0,
+            area_m2: 1.0,
+            ..Default::default()
+        },
+        max_units: f64::INFINITY,
+        installed: installed_algae,
+    });
+    let crew = design.crew() as f64;
+    let leak_o2 = cabin_initial(design).o2_kg * ls::LEAK_FRACTION_PER_DAY;
+    let grow_area: f64 = design
+        .parts
+        .iter()
+        .filter(|p| matches!(p.function, PartFunction::Farm { .. } | PartFunction::Photobioreactor { .. }))
+        .map(|p| p.footprint_area())
+        .sum();
+    let needs = Needs {
+        o2_kg_day: crew * ls::CREW_O2_KG_DAY + leak_o2,
+        co2_kg_day: crew * ls::CREW_CO2_KG_DAY,
+        kcal_day: 0.0, // the UI sets how much food to grow
+        max_area_m2: grow_area,
+        power_budget_kw: (power.avg_kw - power.base_load_kw).max(0.0),
+    };
+    (opts, needs)
 }
 
 // ============================================================================
@@ -647,6 +783,19 @@ impl BaseSim {
             if let PartFunction::Tank { resource, capacity_kg, min_kg, initial_kg } = p.function {
                 inventory.add_store(Store::new(resource, initial_kg, min_kg, capacity_kg));
             }
+        }
+        // A waste bioreactor comes with a feed bin holding a week of its capacity
+        // (ASSUMPTION), unless the design has its own biomass tank.
+        let feed: f64 = design
+            .parts
+            .iter()
+            .map(|p| match p.function {
+                PartFunction::WasteBioreactor { kg_per_day, .. } => kg_per_day,
+                _ => 0.0,
+            })
+            .sum();
+        if feed > 0.0 && inventory.get(Resource::Biomass).is_none() {
+            inventory.add_store(Store::new(Resource::Biomass, 0.0, 0.0, feed * 7.0));
         }
         let report = analyze(&design, body_id, lat_deg, lon_deg, t);
         BaseSim {
@@ -803,6 +952,10 @@ impl BaseSim {
             self.cabin.co2_kg -= co2;
             self.cabin.o2_kg += rates.o2_kg_day * scale * k;
             self.inventory.take(Resource::Water, rates.water_consumed_kg_day * scale * k, h);
+            // Crop residue goes to the biomass bin, if there is one (else it is discarded).
+            if self.inventory.get(Resource::Biomass).is_some() {
+                self.inventory.put(Resource::Biomass, rates.inedible_dry_kg_day * scale * k, h);
+            }
         }
 
         // 5. Processes, in priority order (scrub CO₂ first, then make O₂, then ISRU).
@@ -842,6 +995,16 @@ impl BaseSim {
                     PartFunction::Electrolyzer { kg_o2_per_day, kwh_per_kg_o2 } => Some(ls::electrolysis(inv, kg_o2_per_day, kwh_per_kg_o2, *budget, h)),
                     PartFunction::Sabatier { kg_co2_per_day, kwh_per_kg_co2 } => Some(ls::sabatier(inv, kg_co2_per_day, kwh_per_kg_co2, *budget, h)),
                     PartFunction::Moxie { kg_o2_per_day, kwh_per_kg_o2 } => Some(ls::moxie(inv, kg_o2_per_day, kwh_per_kg_o2, *budget, co2_air, h)),
+                    PartFunction::Photobioreactor { photoperiod_h, .. } => {
+                        let rates = algae_rates(&p.function)?;
+                        let lit = t.rem_euclid(SECONDS_PER_DAY) < photoperiod_h * 3600.0;
+                        let (co2, o2) = (&mut cabin.co2_kg, &mut cabin.o2_kg);
+                        Some(bio::photobioreactor(inv, co2, o2, &rates, p.footprint_area(), lit, *budget, h))
+                    }
+                    PartFunction::WasteBioreactor { kg_per_day, degradable_fraction, kwh_per_kg } => {
+                        let (o2, co2) = (&mut cabin.o2_kg, &mut cabin.co2_kg);
+                        Some(bio::decompose(inv, o2, co2, kg_per_day, degradable_fraction, kwh_per_kg, *budget, h))
+                    }
                     _ => None,
                 }
             };
@@ -966,6 +1129,44 @@ mod tests {
         }
         assert!(s.cabin.pp_o2() > PPO2_MIN_PA, "ppO2 {}", s.cabin.pp_o2());
         assert!(s.cabin.pp_co2() < 2.0 * PPCO2_WARN_PA, "ppCO2 {}", s.cabin.pp_co2());
+    }
+
+    #[test]
+    fn algae_and_bacteria_run_on_the_moon_base() {
+        use crate::sim::catalog::catalog;
+        let mut d = presets::moon_base();
+        for name in ["Algae photobioreactor", "Waste bioreactor"] {
+            let id = d.parts.iter().map(|q| q.id).max().unwrap_or(0) + 1;
+            let mut p = catalog().iter().find(|c| c.name == name).unwrap().build(id);
+            p.position[0] += 30.0 + id as f64 * 6.0;
+            p.position[2] += 30.0;
+            d.parts.push(p);
+        }
+        let rep = analyze(&d, BodyId::Moon, -89.4, 0.0, 0.0);
+        assert!(rep.o2.paths.iter().any(|p| p.name.ends_with("(algae)")), "algae is an O₂ option");
+        assert!(rep.plan_options.iter().any(|o| o.name == "Algae photobioreactor" && o.installed));
+        let mut s = BaseSim::new(1, "t", d, BodyId::Moon, -89.4, 0.0, 0.0);
+        assert!(s.inventory.get(Resource::Biomass).is_some(), "the bioreactor brings a feed bin");
+        for k in 0..24 {
+            s.step(k as f64 * 3600.0, 3600.0);
+        }
+        let algae = s.last.processes.iter().find(|p| p.name.contains("photosynthesis")).expect("reactor step reported");
+        assert!(algae.product_kg >= 0.0);
+        assert!(s.last.processes.iter().any(|p| p.name.contains("decomposition")));
+    }
+
+    #[test]
+    fn planner_feeds_the_crew_from_the_design() {
+        use crate::sim::planner::{Goal, plan};
+        let d = presets::moon_base();
+        let rep = analyze(&d, BodyId::Moon, -89.4, 0.0, 0.0);
+        let mut needs = rep.plan_needs.clone();
+        needs.kcal_day = 1000.0;
+        needs.max_area_m2 = 1000.0;
+        let p = plan(&rep.plan_options, &needs, Goal::MinPower).expect("a plan exists");
+        assert!(p.totals.o2_kg >= needs.o2_kg_day - 1e-6);
+        assert!(p.totals.co2_removed_kg >= needs.co2_kg_day - 1e-6);
+        assert!(p.totals.kcal >= 999.0);
     }
 
     #[test]

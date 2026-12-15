@@ -405,7 +405,7 @@ pub fn pattern_texture(p: Pattern) -> Image {
 pub fn pattern_for(material: &str, function: &PartFunction) -> Pattern {
     match function {
         PartFunction::SolarPanel { .. } => return Pattern::SolarCells,
-        PartFunction::Farm { .. } => return Pattern::Grow,
+        PartFunction::Farm { .. } | PartFunction::Photobioreactor { .. } => return Pattern::Grow,
         _ => {}
     }
     match material {

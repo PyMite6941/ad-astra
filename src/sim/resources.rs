@@ -21,10 +21,13 @@ pub enum Resource {
     Nitrogen,
     Food,
     Regolith,
+    /// Inedible plant matter (stems, leaves, roots), dry mass. Added last so
+    /// older saved files still read.
+    Biomass,
 }
 
 impl Resource {
-    pub const ALL: [Resource; 10] = [
+    pub const ALL: [Resource; 11] = [
         Resource::Propellant,
         Resource::MonoPropellant,
         Resource::Water,
@@ -35,6 +38,7 @@ impl Resource {
         Resource::Nitrogen,
         Resource::Food,
         Resource::Regolith,
+        Resource::Biomass,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -48,6 +52,7 @@ impl Resource {
             Resource::Nitrogen => "Nitrogen",
             Resource::Food => "Food",
             Resource::Regolith => "Regolith",
+            Resource::Biomass => "Inedible biomass",
         }
     }
     /// Storage density used to check a tank's contents fit its interior volume, kg/m³.
@@ -65,6 +70,8 @@ impl Resource {
             Resource::Nitrogen => 808.0,
             Resource::Food => 600.0,
             Resource::Regolith => 1500.0,
+            // Loosely packed dry plant residue — ASSUMPTION.
+            Resource::Biomass => 150.0,
         }
     }
 }

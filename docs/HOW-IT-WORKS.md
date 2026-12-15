@@ -259,6 +259,41 @@ water circulated (transpired) is reported separately — it is recycled, not los
 - This is a 2-constraint linear program. Its optimum is a vertex with at most two crops.
 - So the code tries every single crop and every pair exactly. No solver library is needed.
 
+### Algae and bacteria (`bio.rs`)
+Two parts, one reaction run both ways (CH₂O stands for dry biomass):
+
+```
+algae (photobioreactor)   CO₂ + H₂O + light → CH₂O + O₂
+bacteria (waste reactor)  CH₂O + O₂ → CO₂ + H₂O
+per mol O₂: 44 g CO₂ + 18 g H₂O  ↔  30 g biomass + 32 g O₂   (mass conserved exactly)
+```
+
+**Photobioreactor**, per m² of lit area (the part's X × Z footprint):
+
+```
+photons     = PPFD × lit hours × 3600 / 10⁶                 mol/m²/day
+O₂          = photons × light used ÷ photons per O₂         mol/m²/day
+LED power   = PPFD / efficacy                               W/m² while lit
+food        = biomass × 290 kcal/100 g (dried spirulina, USDA FDC 11667, approximate)
+```
+
+- **Photons per O₂** can't go below 8 (four electrons per O₂, each through both photosystems). The default 10 is a best case (APPROXIMATE).
+- **Light used** (default 0.5) is an ASSUMPTION covering everything a real dense culture loses: reflection, too much light, the algae's own respiration. Set it from a real reactor's measured O₂ output.
+- Each step is limited by the smallest of: light (power), cabin CO₂, water. Harvested biomass goes to the Food store.
+
+**Waste bioreactor**: crop residue (the inedible dry mass, `total dry − edible dry`) goes to a biomass bin (a week of the reactor's capacity, ASSUMED, unless the design has a biomass tank). Bacteria break down the degradable share (default 0.6, ASSUMPTION) using cabin O₂, and return CO₂ (for the plants and algae) and water.
+
+### Life-support planner (`planner.rs`, `optimize.rs`)
+One optimiser for the whole loop. Each option is a variable: kg O₂/day from a machine path, kg CO₂/day through a scrubber, m² of each crop, m² of algae. Each unit has fixed effects (O₂, CO₂ removed, kcal, water, power, regolith, area). The planner solves
+
+```
+minimise   power (or water)
+subject to O₂ made ≥ crew + leaks · CO₂ removed ≥ crew · kcal ≥ food to grow
+           grow area ≤ allowed · power ≤ average surplus · each option ≤ its capacity
+```
+
+with a two-phase simplex method written out in `optimize.rs` (Bland's rule, so it can't cycle). With a waste bioreactor, crops' net O₂ and CO₂ are reduced by the share of residue the bacteria turn back into CO₂. If nothing fits the power budget, it shows the plan that ignores the budget, with a warning. It is a steady-state average: crops still take one growing cycle before their first harvest.
+
 ---
 
 ## 5. The viewer (`src/app`)
