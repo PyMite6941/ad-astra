@@ -92,3 +92,26 @@ tube_unmapped_m = 200                 # ASSUMPTION: tube drawn past the measured
 # ---- craters ----
 craters = 0                           # 0 = flat ground; 1 = real crater shapes and numbers, with boulders
 terrain_seed = 1                      # changes where craters land; the same number always gives the same ground
+
+# ---- habitat walls, emergency tent and heat (see shelter.rs) ----
+habitat_mass_kg = 4200                # sheet 02: the wall layers must fit inside this
+mli_layers = 20                       # ASSUMPTION: foil layers in the habitat wall and the tent
+mli_layer_emissivity = 0.05           # ASSUMPTION: aluminised film
+mli_seam_factor = 10                  # ASSUMPTION: real blankets leak more than the ideal formula (seams)
+mli_kg_m2_per_layer = 0.015           # 6 micrometre film (Wikipedia) at 1,390 kg/m3 + netting
+mli_cover_kg_m2 = 0.5                 # ASSUMPTION: light Kapton or Vectran outer cover, no fibreglass
+tent_diameter_m = 3                   # ASSUMPTION
+tent_crew = 2                         # NASA EVA plans: 2 crew go out together
+tent_stay_h = 24                      # ASSUMPTION: how long the tent keeps them alive
+tent_bladder_kg_m2 = 1                # ASSUMPTION: air bladder + woven restraint
+o2_per_person_kg_day = 0.82           # NASA BVAD: oxygen used per person per day (ladder task 5.15)
+co2_per_person_kg_day = 1.04          # NASA BVAD: CO2 breathed out per person per day
+metabolic_heat_w = 100                # ASSUMPTION: a resting person
+tent_inside_temp_k = 293              # ASSUMPTION: 20 C inside
+outside_sink_temp_k = 40              # ASSUMPTION: polar night regolith 40 to 100 K, space 3 K
+tent_heater_w = 150                   # ASSUMPTION: fuel cell heater, round the clock, no flame
+carry_limit_kg = 30                   # ASSUMPTION: most one suited crew member carries (ladder 5.7)
+rover_payload_kg = 300                # ASSUMPTION: rover cargo limit
+wall_panel_width_m = 1                # ASSUMPTION
+wall_panel_height_m = 2               # ASSUMPTION
+wall_panel_kg_m2 = 2.5                # ASSUMPTION: Nomex face + aerogel core + light frame

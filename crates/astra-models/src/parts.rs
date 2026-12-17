@@ -526,11 +526,12 @@ pub struct Base {
 pub fn build_base(d: &BaseDesign) -> Base {
     use crate::lava_tube;
     let tube = d.in_lava_tube();
-    let (hab, mut h) = habitat(d);
+    let (mut hab, mut h) = habitat(d);
     if tube {
         // The cave roof does the shielding, so there is no regolith cover.
         h.berm_thickness = 0.0;
     }
+    crate::shelter::habitat_wall(d, h, &mut hab);
     let mut parts = vec![hab];
     if !tube {
         parts.push(berm(d, h));
@@ -549,6 +550,8 @@ pub fn build_base(d: &BaseDesign) -> Base {
         comms(d),
         rover(),
         lander(d),
+        crate::shelter::emergency_tent(d),
+        crate::shelter::wall_panels(d, h),
     ]);
     let mut site_checks = vec![];
 
@@ -577,7 +580,7 @@ pub fn build_base(d: &BaseDesign) -> Base {
                 p.position = lava_tube::place_in_tube(&tube_shape, [x, p.position[1], p.position[2]], s);
             } else if p.slug == "solar_tower" {
                 p.position[2] = -(pit.funnel_radius() + d.tower_distance_m);
-            } else if ["radiators", "comms", "rover", "excavator"].contains(&p.slug) {
+            } else if ["radiators", "comms", "rover", "excavator", "emergency_tent", "wall_panels"].contains(&p.slug) {
                 p.position[2] += beside;
             }
         }

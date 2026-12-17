@@ -156,6 +156,50 @@ pub struct BaseDesign {
     /// Changes where the random craters and boulders land. The same number
     /// always gives the same ground, so a test or a teammate can repeat it.
     pub terrain_seed: f64,
+
+    // ---- habitat walls, emergency tent and heat (see shelter.rs) ----
+    /// Habitat mass the wall layers must fit inside (kg). Sheet 02.
+    pub habitat_mass_kg: f64,
+    /// Foil insulation: number of layers, emissivity of each aluminised
+    /// layer, and how much worse a real blanket is than the ideal formula
+    /// because of seams and squashed layers. ASSUMPTION (Wikipedia: seams
+    /// leak the most heat).
+    pub mli_layers: f64,
+    pub mli_layer_emissivity: f64,
+    pub mli_seam_factor: f64,
+    /// Foil mass: each layer (6 micrometre film + netting) and the outer
+    /// cover (kg/m^2). See shelter::mli_kg_m2. Cover is ASSUMPTION.
+    pub mli_kg_m2_per_layer: f64,
+    pub mli_cover_kg_m2: f64,
+    /// Emergency tent size, crew and how long it must keep them alive (h).
+    /// NASA EVA plans send out 2 crew at a time. Size and stay: ASSUMPTION.
+    pub tent_diameter_m: f64,
+    pub tent_crew: f64,
+    pub tent_stay_h: f64,
+    /// Air bladder plus woven restraint layer of the tent (kg/m^2). ASSUMPTION.
+    pub tent_bladder_kg_m2: f64,
+    /// Oxygen used and CO2 made per person per day (kg). NASA Baseline
+    /// Values and Assumptions Document: about 0.82 and 1.04. Ladder task
+    /// 5.15 checks these.
+    pub o2_per_person_kg_day: f64,
+    pub co2_per_person_kg_day: f64,
+    /// Heat a resting person gives off (W). ASSUMPTION: about 100 W.
+    pub metabolic_heat_w: f64,
+    /// Inside air and the cold the tent sees outside (K). Polar night
+    /// regolith is about 40 to 100 K and deep space about 3 K. ASSUMPTION.
+    pub tent_inside_temp_k: f64,
+    pub outside_sink_temp_k: f64,
+    /// Fuel cell heater, running round the clock (W). ASSUMPTION.
+    pub tent_heater_w: f64,
+    /// Most one suited crew member should carry (kg) and the rover's cargo
+    /// limit (kg). ASSUMPTION: ladder tasks 5.7 and 5.12 decide them.
+    pub carry_limit_kg: f64,
+    pub rover_payload_kg: f64,
+    /// Inside wall panels (m) and their mass per m^2 (Nomex face, aerogel
+    /// core, light frame). ASSUMPTION.
+    pub wall_panel_width_m: f64,
+    pub wall_panel_height_m: f64,
+    pub wall_panel_kg_m2: f64,
 }
 
 /// The four scenarios the exporter and the 3D app can switch between:
@@ -238,6 +282,28 @@ impl Default for BaseDesign {
             tube_unmapped_m: 200.0,
             craters: 0.0,
             terrain_seed: 1.0,
+
+            habitat_mass_kg: 4_200.0,
+            mli_layers: 20.0,
+            mli_layer_emissivity: 0.05,
+            mli_seam_factor: 10.0,
+            mli_kg_m2_per_layer: 0.015,
+            mli_cover_kg_m2: 0.5,
+            tent_diameter_m: 3.0,
+            tent_crew: 2.0,
+            tent_stay_h: 24.0,
+            tent_bladder_kg_m2: 1.0,
+            o2_per_person_kg_day: 0.82,
+            co2_per_person_kg_day: 1.04,
+            metabolic_heat_w: 100.0,
+            tent_inside_temp_k: 293.0,
+            outside_sink_temp_k: 40.0,
+            tent_heater_w: 150.0,
+            carry_limit_kg: 30.0,
+            rover_payload_kg: 300.0,
+            wall_panel_width_m: 1.0,
+            wall_panel_height_m: 2.0,
+            wall_panel_kg_m2: 2.5,
         }
     }
 }
@@ -274,7 +340,11 @@ fields!(
     flywheel_volume_m3, dish_diameter_m, lander_distance_m, lander_diameter_m, lander_height_m,
     site_latitude_deg, site_darkness_h, lava_tube, pit, cave_width_m, cave_height_m, cave_length_m,
     basalt_density_kg_m3, tube_meander_m, tube_meander_wavelength_m, tube_slope_deg, tube_unmapped_m,
-    craters, terrain_seed,
+    craters, terrain_seed, habitat_mass_kg, mli_layers, mli_layer_emissivity, mli_seam_factor,
+    mli_kg_m2_per_layer, mli_cover_kg_m2, tent_diameter_m, tent_crew, tent_stay_h, tent_bladder_kg_m2,
+    o2_per_person_kg_day, co2_per_person_kg_day, metabolic_heat_w, tent_inside_temp_k,
+    outside_sink_temp_k, tent_heater_w, carry_limit_kg, rover_payload_kg, wall_panel_width_m,
+    wall_panel_height_m, wall_panel_kg_m2,
 );
 
 impl BaseDesign {

@@ -128,6 +128,14 @@ fn export_one(design: &BaseDesign, out: &Path, verbose: bool) -> Base {
     };
     std::fs::write(out.join("preview_site.png"), render_png(&all, site, 1200, 750)).unwrap();
     std::fs::write(out.join("preview_habitat.png"), render_png(&all, close, 1200, 750)).unwrap();
+    // Close-ups of the emergency tent and of the beetle-jointed wall panels.
+    for (slug, file, eye, up) in [("emergency_tent", "preview_tent.png", [-5.5, 3.0, 5.5], 0.9), ("wall_panels", "preview_wall_joint.png", [1.4, 1.6, 2.6], 1.0)] {
+        if let Some(p) = base.part(slug) {
+            let c = p.position;
+            let cam = Camera { eye: [c[0] + eye[0], c[1] + eye[1], c[2] + eye[2]], target: [c[0], c[1] + up, c[2]], fov_deg: 50.0 };
+            std::fs::write(out.join(file), render_png(&all, cam, 1200, 750)).unwrap();
+        }
+    }
     std::fs::write(out.join("spec_sheet.md"), report::spec_sheet(&base)).unwrap();
 
     if verbose {
