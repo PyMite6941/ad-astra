@@ -472,7 +472,7 @@ pub fn draw_labels(
         }
         let c = kind_color(o.kind()).to_srgba();
         let col = egui::Color32::from_rgb((c.red * 255.0) as u8, (c.green * 255.0) as u8, (c.blue * 255.0) as u8);
-        if label(egui::Id::new(("obj", o.id())), pos, &format!("◆ {}", o.name()), col) {
+        if label(egui::Id::new(("obj", o.id())), pos, &format!("• {}", o.name()), col) {
             clicked_obj = Some(o.id());
         }
     }

@@ -298,7 +298,7 @@ fn objects_window(ctx: &egui::Context, world: &mut SimWorld, vs: &mut ViewState)
                     Object::Base(_) => "base",
                 };
                 if ui
-                    .selectable_label(vs.selected_object == Some(o.id()), egui::RichText::new(format!("◆ {}", o.name())).color(col))
+                    .selectable_label(vs.selected_object == Some(o.id()), egui::RichText::new(format!("• {}", o.name())).color(col))
                     .on_hover_text(format!("{} · {} · {}", o.kind().name(), o.body().name(), status))
                     .clicked()
                 {
