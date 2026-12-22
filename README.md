@@ -1,9 +1,80 @@
 # ad-astra
 
-A Rust space simulator: a Bevy 3D app on top of a small physics crate,
-`astra-core`, that can be tested on its own in a few seconds.
+Ad Astra is a solar-system simulation workbench written in Rust. You can:
+- design spaceships, satellites and surface bases from parts, choosing the material of each part
+- deploy them anywhere in a moving solar system
+- watch their physics and life-support simulations run
+
+The look is low-poly and flat-shaded, like the N64 era. The builder works like Roblox Studio.
+
+## Sections
+
+| Section | What it computes |
+|---|---|
+| **Spaceships** | thrust (pressure-dependent Isp), tank storage (min/max), gravity + third-body pulls, drag, aerodynamic normal force, ground normal force, staging, autopilots |
+| **Satellites** | same flight model: station-keeping thrust, gravity, UV dose and degradation, solar power and shadow |
+| **Bases** | local gravity, ground normal force and load paths, pressure-vessel tension, buckling, material temperature/UV integrity, electricity (real Sun position), oxygen cycle (processes + optimiser + live sim), farms (yield, water, light, time, space, O₂) |
+
+## Quick start
+
+Try it in your browser at <https://ad-astra-weld.vercel.app> (a **Tutorial** button walks you through it), or install the desktop app.
+
+### Download
+
+From the [latest release](https://github.com/PyMite6941/ad-astra/releases/latest) (once the first version is published):
+
+| System | Download | Install | Pin it |
+|---|---|---|---|
+| **Windows** | `Ad-Astra-Setup.exe` | run it (no admin rights needed) | Start → search Ad Astra → right-click → **Pin to taskbar** |
+| **macOS** 11+ | `Ad-Astra-macos.dmg` | open it, drag Ad Astra to Applications | drag it to the Dock, or right-click its Dock icon → Options → **Keep in Dock** |
+| **Linux** x64 | `Ad-Astra-linux-x64.tar.gz` | extract it, then run `./install-app.sh` (no root needed) | applications menu → right-click Ad Astra → **Pin** / **Add to favorites** |
+
+On Windows there is also a portable ZIP. The first-run security prompts are explained in [Getting started](docs/getting-started.md#1-install).
+
+### Build from source
+
+On Windows, use Git Bash. On Linux and macOS, use any terminal.
+
+```
+./install.sh      # first time: checks Rust (and Linux libraries), builds, adds the app to your launcher
+./run.sh          # start the app
+./update.sh       # pull the latest version and rebuild (never touches your designs or settings)
+```
+
+The first build takes a long time (it compiles the whole Bevy engine). After that, builds are quick.
+
+## Documentation
+
+| | |
+|---|---|
+| [Tutorial](docs/tutorial.md) | a 20-minute hands-on tour, in the app or the browser |
+| [Getting started](docs/getting-started.md) | install, the screen, and building your first base and rocket |
+| [Builder guide](docs/builder.md) | ready-made parts, placement, tools, properties, stages, the structure diagram |
+| [Controls](docs/controls.md) | every key and mouse button, and how to rebind them |
+| [Materials and sharing](docs/materials-and-sharing.md) | your own materials; moving work between computers |
+| [Running the simulation](docs/simulation.md) | time warp, flying crafts, reading the base panels |
+| [How it works](docs/HOW-IT-WORKS.md) | every formula, data source and trust level |
+| [Development](https://github.com/PyMite6941/ad-astra/blob/main/docs/development.md) | code layout, tests, screenshot mode, adding parts, materials and keys |
 
 ## Layout
+
+```
+src/sim/        simulation library: every formula, table and test (no graphics)
+src/app/        Bevy + egui viewer and builder: draws sim results, edits designs
+assets/         planet textures (Solar System Scope, CC BY 4.0)
+docs/           documentation (start at docs/README.md)
+install.sh, update.sh, run.sh   setup / update / start (shared logic in scripts/common.sh)
+
+created as you use it (in the source folder for source builds; in your per-user data folder for installed copies):
+designs/        saved designs (JSON)
+exports/        export bundles (*.astra.json)
+materials.json  your own materials
+settings.json   your key bindings and camera settings
+```
+
+## Physics and model crates
+
+The workspace also holds two small crates that build and test in seconds, without Bevy, plus a little viewer for their moon base model. Plain `cargo build` and `cargo test` in the root still mean the main app.
 
 | Path | What it is |
 |---|---|
@@ -25,12 +96,9 @@ A Rust space simulator: a Bevy 3D app on top of a small physics crate,
 | `crates/astra-models/src/terrain.rs` | Craters and boulders with measured shapes and numbers |
 | `designs/default.txt` | The design as a plain text file anyone on the team can edit |
 | `designs/lava_tube.txt` | The same base moved into the Mare Tranquillitatis lava tube |
-| `src/main.rs` | The Bevy app: window, orbit camera, plugins |
-| `src/base_scene.rs` | Shows the astra-models base in the app; R reloads the design file, T switches scenario |
-| `src/physics.rs` | Lunar gravity from `astra-core`, sunlight, and a capsule dropped on the habitat |
-| `src/setup_data.rs`, `src/glb_loader.rs` | Work in progress, not wired in yet |
+| `crates/base-viewer/` | A small Bevy viewer for the astra-models base: lunar gravity, the R and T keys |
 
-## Testing the parts quickly
+### Testing the parts quickly
 
 The physics never touches Bevy, so these build in seconds instead of minutes:
 
@@ -56,7 +124,7 @@ What the checks prove:
 - The moon base model matches the team spreadsheet (17.27 kg of hydrogen, 463 kg fuel cell system, 2.61 m3 of gas, 4.0 sunlit days to refill, 4.61 kg of water lost per day), keeps the fuel cell loop's mass constant, and follows the chemistry of splitting water.
 - The old 24-hour tank (3.84 kg) runs dry in a 4.5-day eclipse; the current design gets through it.
 
-## Building the base models
+### Building the base models
 
 `astra-models` turns the design numbers into 3D models. Change a number,
 run it again, and every part is resized from the physics and re-checked.
@@ -90,7 +158,7 @@ matches the built-in defaults.
 Numbers marked ASSUMPTION in `designs/default.txt` are placeholders until
 the team decides them.
 
-### A base inside a real lava tube
+#### A base inside a real lava tube
 
 ```
 cargo run -p astra-models -- designs/lava_tube.txt --out models_tube
@@ -127,7 +195,7 @@ The checks show what changes underground:
 - Mare Ingenii is on the far side: Earth never rises there, so radio needs a relay satellite.
 - The cargo lift needs only about 56 Wh to raise a tonne 125 m, because of the low gravity.
 
-### Craters
+#### Craters
 
 Set `craters = 1` to cover the ground with craters and boulders built from
 measured rules (see `terrain.rs`):
@@ -141,7 +209,7 @@ Craters are left out where the base stands, as if the team graded a flat
 spot. `terrain_seed` changes where they land; the same seed always gives the
 same ground.
 
-### Switching scenarios
+#### Switching scenarios
 
 ```
 cargo run -p astra-models -- --scenario craters
@@ -152,16 +220,16 @@ cargo run -p astra-models -- --scenario all --out scenarios
 surface), `craters`, `tube` (base in a lava tube) or `both`. It only switches
 `lava_tube` and `craters`; every other number stays as in the design file.
 `all` exports each one into its own folder and writes `scenarios.md`, a
-table of which checks pass in each. In the 3D app, press T to step through
+table of which checks pass in each. In the base viewer, press T to step through
 them, or 1 to 4 to pick one.
 
-## Running the 3D app
+### The base viewer
 
 ```
-cargo run
+cargo run -p base-viewer
 ```
 
-The app shows the base from `designs/default.txt`. Drag to orbit, right-drag
+Run it from the repository root. It shows the base from `designs/default.txt`. Drag to orbit, right-drag
 to pan, scroll to zoom. Press T to switch scenario (or 1 to 4). Edit the file while the app is open and press R to
 rebuild the base. A capsule drops onto the habitat under lunar gravity
 (or 137 m into the pit, when the base is in a lava tube).
@@ -170,7 +238,7 @@ Bevy 0.20.1 needs Rust 1.97.1 or newer (`rustup update`). The first build
 takes several minutes. On Linux you also need the ALSA and udev libraries
 (`libasound2-dev` and `libudev-dev` on Ubuntu).
 
-## Physics notes
+### Physics notes
 
 - Fuel mass is part of the state that RK4 integrates, and a step is split at
   the moment the tank runs dry.
@@ -186,3 +254,10 @@ takes several minutes. On Linux you also need the ALSA and udev libraries
 - Not modelled yet: the Moon's lumpy gravity, solar radiation pressure,
   thermal limits, and dust (the `dust_loss_per_day` setting is 0 until there
   is a source for a number).
+
+## Credits
+
+- **Textures:** Solar System Scope, CC BY 4.0.
+- **Orbits:** JPL SSD (Standish).
+- **Physical data:** NASA NSSDC.
+- **Rotation:** IAU WGCCRE.

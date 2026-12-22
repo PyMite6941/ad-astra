@@ -1,0 +1,8 @@
+# Keep Cargo's build output OUT of OneDrive: a Bevy target/ folder is several GB
+# of constantly-changing files, and OneDrive syncing them slows builds and can
+# lock files mid-build. Change this path if you build on another machine.
+[build]
+target-dir = "C:/cargo-target/ad-astra"
+# 16 GB RAM machine: 12 parallel rustc jobs on Bevy ran out of memory
+# ("paging file is too small", os error 1455). 4 jobs is slower but reliable.
+jobs = 4
