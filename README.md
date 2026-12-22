@@ -17,6 +17,8 @@ The look is low-poly and flat-shaded, like the N64 era. The builder works like R
 
 ## Quick start
 
+Try it in your browser at <https://ad-astra-weld.vercel.app> (a **Tutorial** button walks you through it), or install the desktop app.
+
 ### Download
 
 From the [latest release](https://github.com/PyMite6941/ad-astra/releases/latest) (once the first version is published):
@@ -45,6 +47,7 @@ The first build takes a long time (it compiles the whole Bevy engine). After tha
 
 | | |
 |---|---|
+| [Tutorial](docs/tutorial.md) | a 20-minute hands-on tour, in the app or the browser |
 | [Getting started](docs/getting-started.md) | install, the screen, and building your first base and rocket |
 | [Builder guide](docs/builder.md) | ready-made parts, placement, tools, properties, stages, the structure diagram |
 | [Controls](docs/controls.md) | every key and mouse button, and how to rebind them |

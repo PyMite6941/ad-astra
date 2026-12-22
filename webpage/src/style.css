@@ -20,16 +20,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 #problem { max-width: 40rem; margin: auto; }
 a { color: #8bf; }
 
-#files-button {
+#tutorial-button, #files-button {
   position: fixed; right: 8px; bottom: 8px; z-index: 2;
   font: inherit; font-size: 0.85rem; padding: 0.3rem 0.7rem;
   background: #1b1b2b; color: #dde; border: 1px solid #446; cursor: pointer;
 }
-#files-button:hover { background: #26263a; }
-dialog#files {
+#tutorial-button { right: 4.6rem; }
+#tutorial-button:hover, #files-button:hover { background: #26263a; }
+dialog#tutorial { max-height: 85vh; overflow-y: auto; }
+dialog#tutorial h3 { margin: 1rem 0 0.3rem; font-size: 1rem; }
+dialog#tutorial ul { margin: 0; padding-left: 1.2rem; font-size: 0.9rem; line-height: 1.45; }
+dialog#tutorial kbd { background: #26263a; border: 1px solid #446; padding: 0 0.3em; font: inherit; font-size: 0.85em; }
+dialog#files, dialog#tutorial {
   background: #12121c; color: #dde; border: 1px solid #446; max-width: min(36rem, 92vw);
 }
-dialog#files::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog#files::backdrop, dialog#tutorial::backdrop { background: rgb(0 0 0 / 0.6); }
 .files-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .files-head h2 { margin: 0; font-size: 1.1rem; }
 .files-head button { background: none; border: 0; color: inherit; font-size: 1.1rem; cursor: pointer; }

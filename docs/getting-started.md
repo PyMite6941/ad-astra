@@ -77,6 +77,7 @@ To build more stages, see [Staging in the builder guide](builder.md#stages-rocke
 
 ## Next
 
+- [Tutorial](tutorial.md): a guided tour that flies the demo rocket and adds algae to the Moon base
 - [Builder guide](builder.md): every tool and window
 - [Running the simulation](simulation.md): flying crafts and reading base panels
 - [Materials and sharing](materials-and-sharing.md): your own materials, and moving work between computers

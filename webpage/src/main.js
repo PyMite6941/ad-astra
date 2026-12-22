@@ -65,6 +65,7 @@ async function start() {
       $("loading").hidden = true;
       $("bevy").focus();
       ready.disconnect();
+      if (!localStorage.getItem(TUTORIAL_SEEN)) openTutorial();
     });
     setTimeout(() => ready.observe($("bevy")), 0);
     await wasm.default({ module_or_path: bytes });
@@ -161,6 +162,19 @@ $("files-button").onclick = () => {
   $("files").showModal();
 };
 $("files").addEventListener("close", () => $("bevy").focus());
+
+// ---------------------------------------------------------------- Tutorial
+// Opens by itself on the first visit, once the app has started; after that,
+// only from the button. The key sits outside the app's "/ad-astra" storage.
+const TUTORIAL_SEEN = "ad-astra:tutorial-seen";
+function openTutorial() {
+  if (!$("tutorial").open) $("tutorial").showModal();
+}
+$("tutorial-button").onclick = openTutorial;
+$("tutorial").addEventListener("close", () => {
+  localStorage.setItem(TUTORIAL_SEEN, "1");
+  $("bevy").focus();
+});
 $("upload").onchange = (e) => {
   const f = e.target.files?.[0];
   if (f) upload(f).finally(() => (e.target.value = ""));

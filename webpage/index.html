@@ -27,6 +27,66 @@
         <a href="https://github.com/PyMite6941/ad-astra/releases/latest" rel="noopener">downloads</a>.</p>
     </div>
 
+    <button id="tutorial-button" type="button" title="A step-by-step tour of Ad Astra">Tutorial</button>
+    <dialog id="tutorial" aria-labelledby="tutorial-title">
+      <form method="dialog" class="files-head">
+        <h2 id="tutorial-title">Tutorial</h2>
+        <button value="close" aria-label="Close">✕</button>
+      </form>
+      <p class="hint">About 20 minutes. Close this to try each step, and open it again with the Tutorial button.
+        First, <strong>click the 3D view once</strong> so it gets the keyboard.</p>
+
+      <h3>1. Look around</h3>
+      <ul>
+        <li><strong>Scroll</strong> to zoom, <strong>left-drag</strong> to orbit, <strong>right-drag</strong> to pan.
+          Hold <kbd>Shift</kbd> for fine moves, <kbd>Alt</kbd> for fast.</li>
+        <li>Click a planet's label, then press <kbd>F</kbd> to focus on it. <kbd>Home</kbd> resets the camera.</li>
+        <li>In the top bar, switch the view to <strong>Near a body → Earth</strong> for true scale.</li>
+        <li><kbd>F1</kbd> opens Help, which lists every key.</li>
+      </ul>
+
+      <h3>2. Make time go faster</h3>
+      <ul>
+        <li><kbd>Space</kbd> pauses or runs the clock. <kbd>.</kbd> speeds time up (up to 1,000,000×), <kbd>,</kbd> slows it down.</li>
+        <li>At 10,000× near Earth, watch the satellites go round. Set it back to 1× before step 3.</li>
+      </ul>
+
+      <h3>3. Launch a rocket</h3>
+      <ul>
+        <li>In <strong>Objects</strong> (left), click <strong>follow</strong> next to <strong>TSL-2 launcher</strong>, then click it to open its Inspector.</li>
+        <li>If it isn't climbing, press <strong>Launch to orbit</strong>. Speed up to 10× or 100×.</li>
+        <li>Watch altitude, forces, Δv and staging. It ends in an orbit close to 200 km.
+          <strong>Reset to demo scenario</strong> starts again.</li>
+      </ul>
+
+      <h3>4. Visit the Moon base</h3>
+      <ul>
+        <li>In Objects, click <strong>visit</strong> next to <strong>Shackleton Outpost</strong>.</li>
+        <li>Go through the tabs: Overview (air and stores), Structure, Oxygen, Power, Farm, Plan and Log. Warnings are orange.</li>
+      </ul>
+
+      <h3>5. Add algae and bacteria</h3>
+      <ul>
+        <li>Open <strong>🔧 Builder</strong>. Under <strong>Presets</strong>, click <strong>Shackleton Outpost</strong>.</li>
+        <li>Set <strong>Place</strong> to <em>On the ground</em>. In <strong>Life support</strong>, add an
+          <strong>Algae photobioreactor</strong> (makes O₂ and food from CO₂ and light) and a
+          <strong>Waste bioreactor</strong> (bacteria turn crop waste back into CO₂ and water).</li>
+        <li>Rename it, click <strong>💾 Save</strong>, choose Moon, latitude −89.4, longitude 0, then <strong>🚀 Deploy</strong>.</li>
+        <li><strong>visit</strong> it and open <strong>Plan</strong>. Change the goal (least power or least water) and the
+          food-grown slider, and watch the planner pick machines, crops and algae. ✔ marks what's already built.</li>
+      </ul>
+
+      <h3>6. Save your work</h3>
+      <ul>
+        <li>Designs, materials and settings are kept in this browser only (about 5 MB), and clearing site data deletes them.</li>
+        <li>Press <kbd>F6</kbd> to export a bundle, then use <strong>Files → Download</strong> to keep it.
+          <strong>Files → Import a file</strong> brings one back.</li>
+      </ul>
+
+      <p class="hint">The full tutorial, with more detail:
+        <a href="https://github.com/PyMite6941/ad-astra/blob/main/docs/tutorial.md" target="_blank" rel="noopener">docs/tutorial.md</a>.</p>
+    </dialog>
+
     <button id="files-button" type="button" title="Download your exports or import a file">Files</button>
     <dialog id="files">
       <form method="dialog" class="files-head">

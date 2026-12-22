@@ -2,6 +2,7 @@
 
 | If you want to… | Read |
 |---|---|
+| Take a guided 20-minute tour (desktop or browser) | [Tutorial](tutorial.md) |
 | Install it and build your first base or rocket | [Getting started](getting-started.md) |
 | Learn every part of the builder | [Builder guide](builder.md) |
 | Look up a key or change bindings | [Controls](controls.md) |
