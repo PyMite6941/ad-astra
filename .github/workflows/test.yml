@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+env:
+  # Overrides the Windows-only build folder in .cargo/config.toml.
+  CARGO_TARGET_DIR: target
+
 jobs:
   astra-core:
     runs-on: ubuntu-latest
